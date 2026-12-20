@@ -7,4 +7,3 @@ google-generativeai
 plotly
 requests
 Pillow
-pyarrow==24.0.0

@@ -1,851 +1,637 @@
 """
-VoyageAI - Main Application
-A confidence-first travel discovery platform
+VoyageAI v2.0 — Confidence-First AI Travel Decision Engine
+No-Sidebar Web App with Landing Page, 468+ India & Global Destinations,
+7-D Travel DNA, Weighted Geometric Mean Scoring, Interactive Map & Itinerary Planner.
 """
 
-import streamlit as st
+import os
+from typing import Any, Dict, List
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from datetime import datetime, timedelta
-import sys
-import os
+import streamlit as st
+from dotenv import load_dotenv
 
-# Add src to path
-sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
-
-from src.travel_dna import TravelDNAProfiler, TRAVEL_PERSONALITIES
-from src.recommendation_engine import ConfidenceEngine
 from src.gemini_client import GeminiExplainer
-from src.synthetic_data import generate_destinations, DESTINATION_CATEGORIES
-from src.utils import load_css, display_glass_card, format_currency
+from src.recommendation_engine import ConfidenceEngine, generate_itinerary_and_budget
+from src.synthetic_data import (
+    DESTINATION_CATEGORIES,
+    generate_destinations,
+    get_dataset_summary,
+)
+from src.travel_dna import TRAVEL_PERSONALITIES, TravelPersonality
 
-# Page configuration
+load_dotenv()
+
 st.set_page_config(
-    page_title="VoyageAI | Discover with Confidence",
+    page_title="VoyageAI v2.0 | AI Travel Decision Engine",
     page_icon="✈️",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="collapsed",
 )
 
-# Load custom CSS
+
+def load_css() -> None:
+    css_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "styles.css")
+    if os.path.exists(css_path):
+        with open(css_path, "r", encoding="utf-8") as f:
+            st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+
+
 load_css()
 
 
-# ---------------------------------------------------------------------------
-# Small helpers for reading/writing URL query params across Streamlit versions
-# ---------------------------------------------------------------------------
-def _get_query_params() -> dict:
-    """Read query params in a way that works on old & new Streamlit APIs"""
-    try:
-        return dict(st.query_params)
-    except Exception:
-        try:
-            raw = st.experimental_get_query_params()
-            return {k: (v[0] if isinstance(v, list) and v else v) for k, v in raw.items()}
-        except Exception:
-            return {}
+@st.cache_data(show_spinner=False)
+def get_all_destinations() -> List[Dict[str, Any]]:
+    return generate_destinations()
 
 
-def _clear_query_params():
-    """Clear query params in a way that works on old & new Streamlit APIs"""
-    try:
-        st.query_params.clear()
-    except Exception:
-        try:
-            st.experimental_set_query_params()
-        except Exception:
-            pass
+def init_state() -> None:
+    defaults: Dict[str, Any] = {
+        "page": "Home",
+        "scope_filter": "India Only",
+        "selected_categories": ["All"],
+        "travel_dna": {
+            "adventure": 7.0,
+            "relaxation": 7.5,
+            "culture": 7.5,
+            "nature": 8.0,
+            "nightlife_food": 6.5,
+            "budget_friendly": 8.0,
+            "safety_family": 8.0,
+        },
+        "personality_type": "Balanced Explorer",
+        "compare_ids": [],
+        "active_dest_id": None,
+        "trip_days": 4,
+        "budget_range": (6000, 35000),
+        "travel_month": "Any",
+        "weather_priority": 8,
+        "crowd_tolerance": 6,
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
 
 
-class VoyageAIApp:
-    def __init__(self):
-        """Initialize the VoyageAI application"""
-        self.dna_profiler = TravelDNAProfiler()
-        self.confidence_engine = ConfidenceEngine()
-        self.gemini_explainer = GeminiExplainer()
-        self.destinations = generate_destinations()
-        self.user_profile = None
-        self.recommendations = None
+def go_to(page_name: str) -> None:
+    st.session_state.page = page_name
+    st.rerun()
 
-        # ---- Core quiz / planner session state (unchanged) ----
-        if 'quiz_completed' not in st.session_state:
-            st.session_state.quiz_completed = False
-        if 'user_responses' not in st.session_state:
-            st.session_state.user_responses = {}
-        if 'current_step' not in st.session_state:
-            st.session_state.current_step = 0
 
-        # ---- Auth / navigation session state ----
-        if 'is_authenticated' not in st.session_state:
-            st.session_state.is_authenticated = False
-        if 'current_page' not in st.session_state:
-            st.session_state.current_page = 'landing'  # 'landing' | 'login' | 'dashboard'
-        if 'auth_mode' not in st.session_state:
-            st.session_state.auth_mode = 'login'  # 'login' | 'signup'
-
-        # Pick up navigation requests that arrive as URL query params, e.g.
-        # an <a href="?auth=login"> click from the landing page markdown.
-        params = _get_query_params()
-        if params.get('auth') == 'login' and not st.session_state.is_authenticated:
-            st.session_state.current_page = 'login'
-            st.session_state.auth_mode = 'login'
-            _clear_query_params()
-        elif params.get('auth') == 'signup' and not st.session_state.is_authenticated:
-            st.session_state.current_page = 'login'
-            st.session_state.auth_mode = 'signup'
-            _clear_query_params()
-
-        if st.session_state.is_authenticated:
-            st.session_state.current_page = 'dashboard'
-
-    # =========================================================================
-    # NAVBAR (shared across landing + login states)
-    # =========================================================================
-    def render_navbar(self):
-        """Render the top navigation bar for logged-out states"""
-        st.markdown("""
-        <div class="vy-navbar">
-            <div class="vy-navbar-brand">✈️ Voyage<span class="gradient-text">AI</span></div>
-            <div class="vy-navbar-links">
-                <a href="#features" class="vy-nav-link">Explore Features</a>
-                <a href="#why-voyageai" class="vy-nav-link">Why VoyageAI</a>
-                <a href="#testimonials" class="vy-nav-link">Testimonials</a>
-                <a href="?auth=login" target="_self" class="vy-nav-cta">Login / Get Started</a>
+def render_top_navbar() -> None:
+    """Horizontal top navigation bar (no sidebar)."""
+    st.markdown(
+        """
+        <div class="voyage-navbar">
+            <div>
+                <div class="voyage-brand">✈️ VoyageAI <span style="opacity:0.65;font-weight:500;">v2.0</span></div>
+                <div class="voyage-sub">Confidence-First Travel Decision Engine • India & Global</div>
             </div>
+            <div class="voyage-sub">🧬 7-D Travel DNA • 📊 Weighted Geometric Mean • 🇮🇳 333+ India & 🌍 135+ Global</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True,
+    )
 
-    # =========================================================================
-    # LANDING PAGE (State 1: Public / Unauthenticated)
-    # =========================================================================
-    def render_landing_page(self):
-        """Render the full pre-login marketing / preview landing page"""
-        self.render_navbar()
-        self._render_landing_hero()
-        self._render_how_it_works()
-        self._render_feature_showcase()
-        self._render_demo_preview()
-        self._render_testimonials()
-        self._render_final_cta()
-        self._render_landing_footer()
+    pages = [
+        ("Home", "🏠 Home"),
+        ("DNA", "🧬 Travel DNA"),
+        ("Recommender", "🎯 Trip Recommender"),
+        ("Map", "🗺️ Explore Map"),
+        ("Compare", "⚖️ Compare & Itinerary"),
+    ]
+    cols = st.columns(len(pages))
+    for col, (key, label) in zip(cols, pages):
+        btn_type = "primary" if st.session_state.page == key else "secondary"
+        if col.button(label, key=f"nav_{key}", type=btn_type, use_container_width=True):
+            go_to(key)
+    st.markdown("")
 
-    def _render_landing_hero(self):
-        st.markdown("""
-        <div class="hero-container vy-fade-in">
-            <div class="hero-content">
-                <div class="vy-hero-badge">🚀 Confidence-First Travel Discovery</div>
-                <h1 class="hero-title">Discover Your Next Journey with <span class="gradient-text">Confidence</span></h1>
-                <p class="hero-subtitle">VoyageAI uses psychological profiling to eliminate decision anxiety and match you with destinations that truly resonate — before you ever pack a bag.</p>
-                <div class="vy-hero-cta-group">
-                    <a href="#features" class="vy-btn vy-btn-secondary">Explore Features</a>
-                    <a href="?auth=signup" target="_self" class="vy-btn vy-btn-primary">Get Started — It's Free</a>
-                </div>
-                <div class="hero-stats">
-                    <div class="stat">
-                        <span class="stat-number">98.7%</span>
-                        <span class="stat-label">Confidence Score Accuracy</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-number">25+</span>
-                        <span class="stat-label">Global Destinations</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-number">5-Min</span>
-                        <span class="stat-label">Travel DNA Quiz</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
 
-    def _render_how_it_works(self):
-        st.markdown('<div id="why-voyageai"></div>', unsafe_allow_html=True)
-        st.markdown('<div class="section-header vy-fade-in">✨ How It Works</div>', unsafe_allow_html=True)
+def _plot_dna_radar(
+    series_list: List[Dict[str, Any]], title: str = "7-D Travel DNA Fingerprint"
+) -> go.Figure:
+    dims = [
+        ("adventure", "Adventure"),
+        ("relaxation", "Relaxation"),
+        ("culture", "Culture"),
+        ("nature", "Nature"),
+        ("nightlife_food", "Food & Nightlife"),
+        ("budget_friendly", "Budget Friendly"),
+        ("safety_family", "Safety & Family"),
+    ]
+    labels = [d[1] for d in dims] + [dims[0][1]]
+    fig = go.Figure()
+    colors = ["#38bdf8", "#10b981", "#f59e0b", "#a855f7"]
 
-        steps = [
-            ("1", "🧬", "Take the 5-Min Quiz", "Answer a short psychological assessment that maps your travel personality across seven core dimensions."),
-            ("2", "🎯", "Get Your Confidence Match", "Our AI-powered engine scores every destination against your Travel DNA — no more decision fatigue."),
-            ("3", "🗺️", "Explore & Plan Without Regret", "Preview honest trade-offs with our Regret Preview before you book, so every trip fits who you are."),
-        ]
-
-        cols = st.columns(3)
-        for col, (num, icon, title, desc) in zip(cols, steps):
-            with col:
-                st.markdown(f"""
-                <div class="glass-card vy-step-card vy-fade-in">
-                    <div class="vy-step-number">{num}</div>
-                    <div class="vy-step-icon">{icon}</div>
-                    <div class="card-title">{title}</div>
-                    <div class="vy-step-desc">{desc}</div>
-                </div>
-                """, unsafe_allow_html=True)
-
-    def _render_feature_showcase(self):
-        st.markdown('<div id="features"></div>', unsafe_allow_html=True)
-        st.markdown('<div class="section-header vy-fade-in">🌟 Everything You Need to Travel With Confidence</div>', unsafe_allow_html=True)
-
-        features = [
-            ("🧬", "Psychological Travel DNA Profiling",
-             "A 5-minute quiz classifies you into one of seven travel archetypes — from Adventure Seeker to Relaxation Chaser — using real psychological dimensions."),
-            ("🤖", "AI-Powered Confidence Engine & Regret Preview",
-             "Every recommendation ships with a confidence score and an honest 'Regret Preview' generated by Gemini, so you know the trade-offs before you commit."),
-            ("🌍", "Interactive Destination Explorer",
-             "Filter 25+ curated global destinations by category, budget, and season, with rich cards covering cost, climate, and highlights."),
-        ]
-
-        cols = st.columns(3)
-        for col, (icon, title, desc) in zip(cols, features):
-            with col:
-                st.markdown(f"""
-                <div class="glass-card vy-feature-card vy-fade-in">
-                    <div class="vy-feature-icon">{icon}</div>
-                    <div class="card-title">{title}</div>
-                    <div class="vy-step-desc">{desc}</div>
-                    <a href="?auth=login" target="_self" class="vy-feature-link">Try it now →</a>
-                </div>
-                """, unsafe_allow_html=True)
-
-    def _render_demo_preview(self):
-        """Read-only preview of the quiz result + destination cards for guests"""
-        st.markdown('<div class="section-header vy-fade-in">👀 See It In Action</div>', unsafe_allow_html=True)
-        st.markdown(
-            '<p class="hero-subtitle" style="margin-bottom:2rem;">A sneak peek at what unlocks the moment you sign in — this is sample data, not your results.</p>',
-            unsafe_allow_html=True
+    for idx, item in enumerate(series_list):
+        vals = [float(item["dna"].get(d[0], 6.0)) for d in dims]
+        vals.append(vals[0])
+        fig.add_trace(
+            go.Scatterpolar(
+                r=vals,
+                theta=labels,
+                fill="toself",
+                name=item["name"],
+                line=dict(color=colors[idx % len(colors)], width=2.5),
+            )
         )
 
-        col1, col2 = st.columns([1, 1.3])
+    fig.update_layout(
+        title=title,
+        polar=dict(
+            bgcolor="rgba(0,0,0,0)",
+            radialaxis=dict(visible=True, range=[0, 10], gridcolor="rgba(128,128,128,0.25)"),
+            angularaxis=dict(gridcolor="rgba(128,128,128,0.25)"),
+        ),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        height=400,
+        margin=dict(l=40, r=40, t=55, b=30),
+        legend=dict(orientation="h", yanchor="bottom", y=-0.18, xanchor="center", x=0.5),
+    )
+    return fig
 
-        with col1:
-            st.markdown("""
-            <div class="glass-card vy-demo-card vy-fade-in">
-                <span class="vy-demo-badge">SAMPLE RESULT</span>
-                <div class="card-title">✨ Your Travel DNA: Adventure Seeker</div>
-                <div class="vy-step-desc">
-                    <strong>Primary Traits</strong>: Thrill-seeking, Spontaneous, Risk-tolerant<br><br>
-                    <strong>Travel Style</strong>: Active exploration, off-the-beaten-path, physical challenges<br><br>
-                    <strong>DNA Match Score</strong>: 94.2%
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
 
-        with col2:
-            sample_dests = self.destinations[:3]
-            dcols = st.columns(3)
-            for dcol, dest in zip(dcols, sample_dests):
-                with dcol:
-                    st.markdown(f"""
-                    <div class="glass-card vy-demo-card vy-fade-in" style="height: 220px;">
-                        <span class="vy-demo-badge">PREVIEW</span>
-                        <div class="card-title">{dest['name']}</div>
-                        <div class="vy-step-desc">
-                            {dest['country']} • {dest['category']}<br><br>
-                            Avg cost: ${dest['average_cost']}<br>
-                            Best season: {dest['best_season']}
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
+def landing_page(destinations: List[Dict[str, Any]]) -> None:
+    """Modern Landing Page with hero, stats, quick CTAs, and category explorer."""
+    summary = get_dataset_summary(destinations)
 
-        st.markdown("""
-        <div style="text-align:center; margin-top: 1.5rem;">
-            <a href="?auth=signup" target="_self" class="vy-btn vy-btn-primary">Unlock My Real Results</a>
+    st.markdown(
+        f"""
+        <div class="voyage-hero">
+            <span class="voyage-badge">✨ CONFIDENCE-FIRST TRAVEL INTELLIGENCE</span>
+            <h1>Stop Guessing Destinations. Travel With Mathematical Confidence.</h1>
+            <p>
+                VoyageAI profiles your <strong>7-Dimensional Travel DNA</strong>, scores <strong>{summary['total']}+ curated destinations</strong>
+                across India and the world using a <strong>Weighted Geometric Mean</strong> engine, previews honest trade-offs, and builds instant
+                INR/USD budgets & day-by-day itineraries.
+            </p>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True,
+    )
 
-    def _render_testimonials(self):
-        st.markdown('<div id="testimonials"></div>', unsafe_allow_html=True)
-        st.markdown('<div class="section-header vy-fade-in">💬 Loved By Confident Travelers</div>', unsafe_allow_html=True)
+    cta1, cta2, cta3 = st.columns([1.3, 1.3, 1.4])
+    with cta1:
+        if st.button("🚀 Start Planning Your Trip", type="primary", use_container_width=True):
+            go_to("Recommender")
+    with cta2:
+        if st.button("🧬 Take 7-D Travel DNA Quiz", use_container_width=True):
+            go_to("DNA")
+    with cta3:
+        if st.button("🗺️ Open Interactive India & World Map", use_container_width=True):
+            go_to("Map")
 
-        testimonials = [
-            ("🧗", "Priya S.", "Adventure Seeker", "The Regret Preview alone saved me from booking a luxury resort I would've hated. Spot on."),
-            ("🎨", "Marco D.", "Culture Connoisseur", "Five minutes of quiz questions and it nailed my travel personality better than years of trial and error."),
-            ("🏖️", "Aisha K.", "Relaxation Chaser", "I finally trust my travel choices. The confidence score isn't just a gimmick — it's genuinely accurate."),
-        ]
+    st.markdown("")
+    s1, s2, s3, s4 = st.columns(4)
+    with s1:
+        st.markdown(f'<div class="stat-box"><div class="stat-label">Total Destinations</div><div class="stat-value">{summary["total"]}+</div><div class="stat-sub">Curated & verified dataset</div></div>', unsafe_allow_html=True)
+    with s2:
+        st.markdown(f'<div class="stat-box"><div class="stat-label">Indian Destinations</div><div class="stat-value">🇮🇳 {summary["india_count"]}+</div><div class="stat-sub">Across {summary["india_states"]} States & UTs</div></div>', unsafe_allow_html=True)
+    with s3:
+        st.markdown(f'<div class="stat-box"><div class="stat-label">Global Destinations</div><div class="stat-value">🌍 {summary["intl_count"]}+</div><div class="stat-sub">Across {summary["countries"]} countries</div></div>', unsafe_allow_html=True)
+    with s4:
+        st.markdown('<div class="stat-box"><div class="stat-label">Scoring Engine</div><div class="stat-value">7-D DNA</div><div class="stat-sub">Weighted Geometric Mean + AI</div></div>', unsafe_allow_html=True)
 
-        cols = st.columns(3)
-        for col, (avatar, name, tag, quote) in zip(cols, testimonials):
-            with col:
-                st.markdown(f"""
-                <div class="glass-card vy-testimonial-card vy-fade-in">
-                    <div class="vy-testimonial-avatar">{avatar}</div>
-                    <div class="vy-step-desc" style="font-style: italic;">"{quote}"</div>
-                    <div class="vy-testimonial-name">{name}</div>
-                    <div class="vy-testimonial-tag">{tag}</div>
-                </div>
-                """, unsafe_allow_html=True)
+    st.markdown("### 🧭 Explore by Travel Style")
+    cat_icons = {
+        "Hill Station": ("🏔️", "Misty peaks, tea gardens & cool mountain escapes"),
+        "Beach": ("🏖️", "Coral islands, golden cliffs & turquoise lagoons"),
+        "Heritage": ("🏛️", "UNESCO forts, ancient temples & timeless palaces"),
+        "Spiritual": ("🕉️", "Sacred ghats, monasteries & soulful retreats"),
+        "Adventure": ("🧗", "High passes, rafting, paragliding & treks"),
+        "Wildlife": ("🐅", "Tiger reserves, rhinos & untouched rainforests"),
+        "City/Luxury": ("🌆", "Skylines, food capitals & boutique experiences"),
+        "Hidden Gem": ("💎", "Offbeat valleys, islands & zero-crowd wonders"),
+    }
 
-    def _render_final_cta(self):
-        st.markdown("""
-        <div class="glass-card vy-final-cta vy-fade-in">
-            <div class="section-header" style="border:none; padding-left:0;">Ready to travel without second-guessing yourself?</div>
-            <p class="hero-subtitle">Join VoyageAI and get your Travel DNA, confidence-backed matches, and a personalized planner — free to start.</p>
-            <a href="?auth=signup" target="_self" class="vy-btn vy-btn-primary">Get Started / Login</a>
-        </div>
-        """, unsafe_allow_html=True)
-
-    def _render_landing_footer(self):
-        st.markdown("---")
-        st.markdown("""
-        <div class="footer">
-            <p>VoyageAI | Confidence-First Travel Discovery • Built for VOYAGEHACK 3.0</p>
-            <p class="footer-note">Using psychological profiling to eliminate decision anxiety since 2024</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    # =========================================================================
-    # LOGIN / REGISTRATION (State 2)
-    # =========================================================================
-    def render_login_section(self):
-        """Render the login / registration section"""
-        self.render_navbar()
-
-        st.markdown('<div class="vy-auth-wrap vy-fade-in">', unsafe_allow_html=True)
-        _, center, _ = st.columns([1, 1.1, 1])
-
-        with center:
-            st.markdown('<div class="glass-card vy-auth-card">', unsafe_allow_html=True)
+    row1 = st.columns(4)
+    row2 = st.columns(4)
+    for idx, cat in enumerate(DESTINATION_CATEGORIES):
+        col = row1[idx] if idx < 4 else row2[idx - 4]
+        icon, desc = cat_icons.get(cat, ("✈️", "Curated destinations"))
+        with col:
             st.markdown(
-                '<div class="card-title" style="justify-content:center; font-size:1.5rem;">✈️ Welcome to VoyageAI</div>',
-                unsafe_allow_html=True
+                f'<div class="voyage-card"><div class="voyage-card-title">{icon} {cat}</div><p class="voyage-card-desc">{desc}</p></div>',
+                unsafe_allow_html=True,
             )
+            if st.button(f"Explore {cat} →", key=f"cat_btn_{cat}", use_container_width=True):
+                st.session_state.selected_categories = [cat]
+                go_to("Recommender")
 
-            default_tab = 0 if st.session_state.auth_mode == 'login' else 1
-            tab_login, tab_signup = st.tabs(["Login", "Sign Up"])
 
-            with tab_login:
-                with st.form("login_form"):
-                    st.text_input("Email", placeholder="you@example.com", key="login_email")
-                    st.text_input("Password", type="password", placeholder="••••••••", key="login_password")
-                    submitted = st.form_submit_button("Log In", type="primary", use_container_width=True)
-                    if submitted:
-                        # NOTE: demo-only mock authentication — no real backend/user store yet.
-                        st.session_state.is_authenticated = True
-                        st.session_state.current_page = 'dashboard'
-                        st.rerun()
-
-                st.markdown('<div class="vy-auth-divider">or continue with</div>', unsafe_allow_html=True)
-                soc1, soc2 = st.columns(2)
-                with soc1:
-                    st.button("🔵 Google", use_container_width=True, key="google_login", disabled=True,
-                               help="Social login coming soon")
-                with soc2:
-                    st.button("⬛ Apple", use_container_width=True, key="apple_login", disabled=True,
-                               help="Social login coming soon")
-
-            with tab_signup:
-                with st.form("signup_form"):
-                    st.text_input("Full Name", placeholder="Jane Traveler", key="signup_name")
-                    st.text_input("Email", placeholder="you@example.com", key="signup_email")
-                    st.text_input("Password", type="password", placeholder="••••••••", key="signup_password")
-                    submitted = st.form_submit_button("Create Account", type="primary", use_container_width=True)
-                    if submitted:
-                        # NOTE: demo-only mock registration — no real backend/user store yet.
-                        st.session_state.is_authenticated = True
-                        st.session_state.current_page = 'dashboard'
-                        st.rerun()
-
-                st.markdown('<div class="vy-auth-divider">or continue with</div>', unsafe_allow_html=True)
-                soc1, soc2 = st.columns(2)
-                with soc1:
-                    st.button("🔵 Google", use_container_width=True, key="google_signup", disabled=True,
-                               help="Social login coming soon")
-                with soc2:
-                    st.button("⬛ Apple", use_container_width=True, key="apple_signup", disabled=True,
-                               help="Social login coming soon")
-
-            st.markdown('</div>', unsafe_allow_html=True)
-
-            back_col1, back_col2, back_col3 = st.columns([1, 1, 1])
-            with back_col2:
-                if st.button("← Back to Home", use_container_width=True, key="back_to_landing"):
-                    st.session_state.current_page = 'landing'
-                    st.rerun()
-
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # =========================================================================
-    # AUTHENTICATED DASHBOARD (State 3: existing app content, unchanged)
-    # =========================================================================
-    def render_hero_section(self):
-        """Render a compact welcome header for authenticated users"""
-        st.markdown("""
-        <div class="hero-container">
-            <div class="hero-content">
-                <h1 class="hero-title">Discover Your Next Journey with <span class="gradient-text">Confidence</span></h1>
-                <p class="hero-subtitle">VoyageAI uses psychological profiling to eliminate decision anxiety and match you with destinations that truly resonate</p>
-                <div class="hero-stats">
-                    <div class="stat">
-                        <span class="stat-number">98.7%</span>
-                        <span class="stat-label">Confidence Score Accuracy</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-number">25+</span>
-                        <span class="stat-label">Global Destinations</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-number">5-Min</span>
-                        <span class="stat-label">Travel DNA Quiz</span>
-                    </div>
-                </div>
-            </div>
+def dna_quiz_page() -> None:
+    """7-Dimensional Travel DNA Profiler."""
+    st.markdown(
+        """
+        <div class="voyage-hero">
+            <span class="voyage-badge">🧬 PSYCHOLOGICAL TRAVEL PROFILER</span>
+            <h1>Discover Your 7-Dimensional Travel DNA</h1>
+            <p>Fine-tune how you actually like to travel so VoyageAI ranks destinations that truly fit your personality.</p>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True,
+    )
 
-    def render_travel_dna_quiz(self):
-        """Render the interactive Travel DNA quiz"""
-        with st.container():
-            st.markdown('<div class="section-header">📊 Discover Your Travel DNA</div>', unsafe_allow_html=True)
+    c1, c2 = st.columns([1.15, 1])
+    with c1:
+        with st.form("dna_quiz_form"):
+            dna = st.session_state.travel_dna
+            adv = st.slider("🧗 Adventure & Thrill (Treks, Water Sports, Offbeat)", 1.0, 10.0, float(dna["adventure"]), 0.5)
+            rel = st.slider("🧘 Relaxation & Comfort (Slow Pace, Resorts, Calm)", 1.0, 10.0, float(dna["relaxation"]), 0.5)
+            cul = st.slider("🏛️ Culture, Heritage & Spirituality", 1.0, 10.0, float(dna["culture"]), 0.5)
+            nat = st.slider("🌲 Nature, Wildlife & Landscapes", 1.0, 10.0, float(dna["nature"]), 0.5)
+            nf = st.slider("🍜 Food, Cafes, Urban & Nightlife", 1.0, 10.0, float(dna["nightlife_food"]), 0.5)
+            bud = st.slider("💰 Budget-Friendliness Priority", 1.0, 10.0, float(dna["budget_friendly"]), 0.5)
+            saf = st.slider("🛡️ Safety & Family-Friendly Comfort", 1.0, 10.0, float(dna["safety_family"]), 0.5)
 
-            col1, col2 = st.columns([2, 1])
+            if st.form_submit_button("💾 Save My Travel DNA & Find Trips", type="primary", use_container_width=True):
+                new_dna = {
+                    "adventure": adv,
+                    "relaxation": rel,
+                    "culture": cul,
+                    "nature": nat,
+                    "nightlife_food": nf,
+                    "budget_friendly": bud,
+                    "safety_family": saf,
+                }
+                st.session_state.travel_dna = new_dna
 
-            with col1:
-                if not st.session_state.quiz_completed:
-                    self._render_quiz_questions()
-                else:
-                    self._render_dna_results()
+                # Determine closest archetype
+                top_dim = max(new_dna, key=new_dna.get)
+                mapping = {
+                    "adventure": TravelPersonality.ADVENTURE_SEEKER,
+                    "culture": TravelPersonality.CULTURE_CONNOISSEUR,
+                    "nature": TravelPersonality.NATURE_IMMERSER,
+                    "relaxation": TravelPersonality.RELAXATION_CHASER,
+                    "nightlife_food": TravelPersonality.URBAN_EXPLORER,
+                    "budget_friendly": TravelPersonality.SOCIAL_CONNECTOR,
+                    "safety_family": TravelPersonality.LUXURY_ESCAPIST,
+                }
+                arch = mapping.get(top_dim, TravelPersonality.ADVENTURE_SEEKER)
+                st.session_state.personality_type = arch.value
+                st.success(f"Travel DNA Saved! Your Archetype: **{arch.value}**")
 
-            with col2:
-                self._render_quiz_progress()
-
-    def _render_quiz_questions(self):
-        """Render quiz questions based on current step"""
-        questions = self.dna_profiler.get_quiz_questions()
-
-        if st.session_state.current_step < len(questions):
-            q = questions[st.session_state.current_step]
-
-            with st.form(f"question_{st.session_state.current_step}"):
-                st.markdown(f'<div class="question-text">{q["question"]}</div>', unsafe_allow_html=True)
-
-                # Handle different question types
-                if q["type"] == "multiple_choice":
-                    selected = st.radio(
-                        "Select your preference:",
-                        options=q["options"],
-                        key=f"q_{st.session_state.current_step}"
-                    )
-                elif q["type"] == "slider":
-                    selected = st.slider(
-                        "Rate your preference (1-10):",
-                        min_value=1,
-                        max_value=10,
-                        value=5,
-                        key=f"q_{st.session_state.current_step}"
-                    )
-                elif q["type"] == "selectbox":
-                    selected = st.selectbox(
-                        "Choose one:",
-                        options=q["options"],
-                        key=f"q_{st.session_state.current_step}"
-                    )
-
-                col1, col2, col3 = st.columns([1, 1, 1])
-                with col1:
-                    if st.session_state.current_step > 0:
-                        if st.form_submit_button("← Previous"):
-                            st.session_state.current_step -= 1
-                            st.rerun()
-
-                with col3:
-                    submit_label = "Next →" if st.session_state.current_step < len(questions) - 1 else "Get Results"
-                    if st.form_submit_button(submit_label):
-                        st.session_state.user_responses[q["id"]] = selected
-                        st.session_state.current_step += 1
-
-                        if st.session_state.current_step == len(questions):
-                            st.session_state.quiz_completed = True
-                            self.user_profile = self.dna_profiler.analyze_responses(st.session_state.user_responses)
-                        st.rerun()
-
-    def _render_dna_results(self):
-        """Render Travel DNA analysis results"""
-        if not self.user_profile:
-            return
-
-        personality = self.user_profile['personality_type']
-        personality_info = TRAVEL_PERSONALITIES.get(personality, {})
-
-        display_glass_card(
-            title=f"✨ Your Travel DNA: {personality}",
-            content=f"""
-            **Primary Traits**: {personality_info.get('traits', '')}
-
-            **Travel Style**: {personality_info.get('style', '')}
-
-            **Perfect For**: {personality_info.get('perfect_for', '')}
-
-            **DNA Match Score**: {self.user_profile['match_score']}%
-            """
+    with c2:
+        st.plotly_chart(
+            _plot_dna_radar([{"name": "Your Travel DNA", "dna": st.session_state.travel_dna}]),
+            use_container_width=True,
         )
+        st.info(f"**Current Archetype:** {st.session_state.personality_type}")
 
-        # Visualize personality dimensions
-        dimensions = self.user_profile['dimensions']
-        fig = go.Figure(data=go.Scatterpolar(
-            r=[dimensions['adventure'], dimensions['comfort'], dimensions['culture'],
-               dimensions['luxury'], dimensions['nature']],
-            theta=['Adventure', 'Comfort', 'Culture', 'Luxury', 'Nature'],
-            fill='toself',
-            line_color='#636efa'
-        ))
 
-        fig.update_layout(
-            polar=dict(
-                radialaxis=dict(
-                    visible=True,
-                    range=[0, 10]
-                )),
-            showlegend=False,
-            height=300,
-            margin=dict(l=20, r=20, t=20, b=20)
-        )
+def _filter_destinations(
+    destinations: List[Dict[str, Any]],
+    scope_choice: str,
+    region_choice: str,
+    categories: List[str],
+    search_q: str,
+) -> List[Dict[str, Any]]:
+    filtered = destinations
+    if scope_choice == "India Only":
+        filtered = [d for d in filtered if d.get("scope") == "India"]
+    elif scope_choice == "International Only":
+        filtered = [d for d in filtered if d.get("scope") == "International"]
 
-        st.plotly_chart(fig, use_container_width=True)
-
-    def _render_quiz_progress(self):
-        """Render quiz progress indicator"""
-        questions = self.dna_profiler.get_quiz_questions()
-        progress = (st.session_state.current_step / len(questions)) * 100
-
-        st.markdown("""
-        <div class="progress-container">
-            <div class="progress-text">Your Journey Profile</div>
-            <div class="progress-bar">
-                <div class="progress-fill" style="width: {}%"></div>
-            </div>
-            <div class="progress-stats">
-                <span>Question {}/{}</span>
-                <span>{:.0f}% Complete</span>
-            </div>
-        </div>
-        """.format(progress, st.session_state.current_step + 1, len(questions), progress),
-        unsafe_allow_html=True)
-
-        # Display personality insights
-        st.markdown('<div class="insights-title">📈 What Your DNA Reveals</div>', unsafe_allow_html=True)
-        insights = [
-            "Your travel preferences shape unique destination matches",
-            "We analyze 5 psychological dimensions for precision",
-            "Real-time confidence scoring eliminates decision fatigue",
-            "Personalized trade-off analysis prevents travel regret"
+    if region_choice and region_choice != "All":
+        filtered = [
+            d for d in filtered
+            if d.get("state_region") == region_choice or d.get("country") == region_choice
         ]
 
-        for insight in insights:
-            st.markdown(f'<div class="insight-item">• {insight}</div>', unsafe_allow_html=True)
+    if categories and "All" not in categories:
+        filtered = [d for d in filtered if d.get("category") in categories]
 
-    def render_trip_planner(self):
-        """Render the interactive trip planning section"""
-        st.markdown('<div class="section-header">🧭 Plan Your Perfect Trip</div>', unsafe_allow_html=True)
+    if search_q.strip():
+        q = search_q.lower().strip()
+        filtered = [
+            d for d in filtered
+            if q in d.get("name", "").lower()
+            or q in d.get("state_region", "").lower()
+            or q in d.get("country", "").lower()
+            or q in d.get("description", "").lower()
+            or any(q in a.lower() for a in d.get("attractions", []))
+        ]
+    return filtered
 
-        col1, col2 = st.columns([1, 1])
 
-        with col1:
-            with st.container():
-                st.markdown('<div class="card-title">📍 Trip Preferences</div>', unsafe_allow_html=True)
+def recommender_page(destinations: List[Dict[str, Any]]) -> None:
+    """Smart India vs Global Trip Recommender with Weighted Geometric Mean + AI Explanations."""
+    st.markdown("## 🎯 Smart Trip Recommender")
 
-                # Travel preferences
-                travel_style = st.selectbox(
-                    "Travel Style",
-                    ["Solo", "Couple", "Family", "Friends", "Business"],
-                    help="Who are you traveling with?"
-                )
+    f1, f2, f3, f4 = st.columns([1.2, 1.2, 1.2, 1.4])
+    with f1:
+        scope_options = ["India Only", "International Only", "Both"]
+        scope_choice = st.radio(
+            "Destination Scope",
+            scope_options,
+            index=scope_options.index(st.session_state.scope_filter) if st.session_state.scope_filter in scope_options else 0,
+            horizontal=True,
+        )
+        st.session_state.scope_filter = scope_choice
 
-                budget = st.slider(
-                    "Budget Range (USD)",
-                    min_value=500,
-                    max_value=10000,
-                    value=(1000, 3000),
-                    step=500,
-                    format="$%d"
-                )
-
-                travel_dates = st.date_input(
-                    "Travel Dates",
-                    value=(datetime.now(), datetime.now() + timedelta(days=7)),
-                    min_value=datetime.now(),
-                    help="Select your travel window"
-                )
-
-                duration = st.select_slider(
-                    "Trip Duration",
-                    options=["3-5 days", "1 week", "2 weeks", "3+ weeks"],
-                    value="1 week"
-                )
-
-                interests = st.multiselect(
-                    "Key Interests",
-                    ["Beaches", "Mountains", "Cities", "History", "Food", "Adventure", "Wellness", "Shopping"],
-                    default=["Beaches", "Food"]
-                )
-
-        with col2:
-            with st.container():
-                st.markdown('<div class="card-title">⚙️ Confidence Factors</div>', unsafe_allow_html=True)
-
-                # Confidence factors
-                weather_priority = st.slider(
-                    "Weather Priority",
-                    min_value=1,
-                    max_value=10,
-                    value=8,
-                    help="How important is perfect weather?"
-                )
-
-                crowd_tolerance = st.slider(
-                    "Crowd Tolerance",
-                    min_value=1,
-                    max_value=10,
-                    value=5,
-                    help="1 = Prefer solitude, 10 = Enjoy crowds"
-                )
-
-                flexibility = st.slider(
-                    "Schedule Flexibility",
-                    min_value=1,
-                    max_value=10,
-                    value=7,
-                    help="1 = Fixed plans, 10 = Spontaneous"
-                )
-
-                # Generate recommendations
-                if st.button("🎯 Find My Confident Matches", type="primary", use_container_width=True):
-                    with st.spinner("Analyzing 25+ destinations with confidence scoring..."):
-                        # Prepare user preferences
-                        user_prefs = {
-                            "travel_style": travel_style,
-                            "budget_min": budget[0],
-                            "budget_max": budget[1],
-                            "travel_dates": travel_dates,
-                            "duration": duration,
-                            "interests": interests,
-                            "weather_priority": weather_priority,
-                            "crowd_tolerance": crowd_tolerance,
-                            "flexibility": flexibility,
-                            "travel_dna": self.user_profile if self.user_profile else None
-                        }
-
-                        # Get recommendations
-                        self.recommendations = self.confidence_engine.calculate_recommendations(
-                            self.destinations, user_prefs
-                        )
-
-                        st.success(f"Found {len(self.recommendations)} confident matches!")
-                        st.session_state.show_recommendations = True
-
-    def render_recommendations(self):
-        """Render destination recommendations with confidence scores"""
-        if not hasattr(st.session_state, 'show_recommendations') or not st.session_state.show_recommendations:
-            return
-
-        st.markdown('<div class="section-header">🎯 Your Confidence-Backed Matches</div>', unsafe_allow_html=True)
-
-        # Sort by confidence score
-        sorted_recs = sorted(self.recommendations, key=lambda x: x['confidence_score'], reverse=True)
-
-        for i, rec in enumerate(sorted_recs[:5]):  # Show top 5
-            with st.container():
-                col1, col2 = st.columns([2, 1])
-
-                with col1:
-                    # Confidence score indicator
-                    confidence_color = "#10b981" if rec['confidence_score'] >= 80 else (
-                        "#f59e0b" if rec['confidence_score'] >= 60 else "#ef4444"
-                    )
-
-                    st.markdown(f"""
-                    <div class="recommendation-header">
-                        <h3>{rec['name']}, {rec['country']}</h3>
-                        <div class="confidence-badge" style="border-color: {confidence_color};">
-                            <span class="confidence-score">{rec['confidence_score']}%</span>
-                            <span class="confidence-label">Confidence</span>
-                        </div>
-                    </div>
-                    <p class="destination-description">{rec['description']}</p>
-                    """, unsafe_allow_html=True)
-
-                    # Key metrics
-                    cols = st.columns(4)
-                    metrics = [
-                        ("💰 Budget Fit", f"${rec['budget_score']}/10", "#8b5cf6"),
-                        ("🌤️ Weather", f"{rec['weather_score']}/10", "#0ea5e9"),
-                        ("👥 Crowds", f"{rec['crowd_score']}/10", "#f59e0b"),
-                        ("🎭 DNA Match", f"{rec['dna_match']}/10", "#10b981")
-                    ]
-
-                    for idx, (label, value, color) in enumerate(metrics):
-                        with cols[idx]:
-                            st.markdown(f"""
-                            <div class="metric-card">
-                                <div class="metric-label">{label}</div>
-                                <div class="metric-value" style="color: {color};">{value}</div>
-                            </div>
-                            """, unsafe_allow_html=True)
-
-                with col2:
-                    # Quick facts
-                    display_glass_card(
-                        title="📊 Quick Facts",
-                        content=f"""
-                        **Best Season**: {rec['best_season']}
-
-                        **Avg Cost**: ${rec['average_cost']}
-
-                        **Travel Time**: {rec['travel_time']} hours
-
-                        **Category**: {rec['category']}
-                        """,
-                        height="200px"
-                    )
-
-                    # AI Explanation button
-                    if st.button(f"🤖 Why This Trip?", key=f"explain_{i}", use_container_width=True):
-                        with st.spinner("Generating personalized explanation..."):
-                            explanation = self.gemini_explainer.generate_trip_explanation(
-                                destination=rec,
-                                user_profile=self.user_profile,
-                                preferences=st.session_state.user_responses
-                            )
-
-                            with st.expander("AI-Powered Justification", expanded=True):
-                                st.markdown(f"""
-                                <div class="ai-explanation">
-                                    {explanation['justification']}
-
-                                    <div class="regret-preview">
-                                        <strong>⚠️ Regret Preview:</strong> {explanation['regret_preview']}
-                                    </div>
-                                </div>
-                                """, unsafe_allow_html=True)
-
-                st.markdown("---")
-
-    def render_destination_explorer(self):
-        """Render the interactive destination explorer"""
-        st.markdown('<div class="section-header">🌍 Destination Explorer</div>', unsafe_allow_html=True)
-
-        # Filter options
-        col1, col2, col3 = st.columns(3)
-
-        with col1:
-            category_filter = st.multiselect(
-                "Categories",
-                DESTINATION_CATEGORIES,
-                default=DESTINATION_CATEGORIES[:3]
-            )
-
-        with col2:
-            budget_filter = st.slider(
-                "Max Budget (USD)",
-                min_value=500,
-                max_value=10000,
-                value=5000,
-                step=500
-            )
-
-        with col3:
-            season_filter = st.selectbox(
-                "Best Season",
-                ["All", "Spring", "Summer", "Fall", "Winter"]
-            )
-
-        # Filter destinations
-        filtered_dests = self.destinations
-
-        if category_filter:
-            filtered_dests = [d for d in filtered_dests if d['category'] in category_filter]
-
-        filtered_dests = [d for d in filtered_dests if d['average_cost'] <= budget_filter]
-
-        if season_filter != "All":
-            filtered_dests = [d for d in filtered_dests if season_filter in d['best_season']]
-
-        # Display as cards
-        cols = st.columns(3)
-        for idx, dest in enumerate(filtered_dests[:9]):  # Show first 9
-            with cols[idx % 3]:
-                display_glass_card(
-                    title=f"{dest['name']}, {dest['country']}",
-                    content=f"""
-                    **Category**: {dest['category']}
-
-                    **Best Time**: {dest['best_season']}
-
-                    **Avg Cost**: ${dest['average_cost']}
-
-                    **Highlights**: {dest['highlights'][0]}
-                    """,
-                    height="180px"
-                )
-
-    def render_dashboard_topbar(self):
-        """Small authenticated-state top bar with a logout control"""
-        left, right = st.columns([5, 1])
-        with left:
-            st.markdown(
-                '<div style="font-weight:700; font-size:1.1rem; padding-top:0.4rem;">✈️ Voyage<span class="gradient-text">AI</span> Dashboard</div>',
-                unsafe_allow_html=True
-            )
-        with right:
-            if st.button("Log Out", use_container_width=True, key="logout_btn"):
-                st.session_state.is_authenticated = False
-                st.session_state.current_page = 'landing'
-                st.session_state.quiz_completed = False
-                st.session_state.user_responses = {}
-                st.session_state.current_step = 0
-                if hasattr(st.session_state, 'show_recommendations'):
-                    st.session_state.show_recommendations = False
-                st.rerun()
-
-    def render_dashboard(self):
-        """Main authenticated application view (State 3)"""
-        self.render_dashboard_topbar()
-
-        # Render hero section
-        self.render_hero_section()
-
-        # Main content tabs
-        tab1, tab2, tab3 = st.tabs(["🧬 Travel DNA Quiz", "🧭 Trip Planner", "🌍 Destination Explorer"])
-
-        with tab1:
-            self.render_travel_dna_quiz()
-
-        with tab2:
-            self.render_trip_planner()
-            if hasattr(st.session_state, 'show_recommendations') and st.session_state.show_recommendations:
-                self.render_recommendations()
-
-        with tab3:
-            self.render_destination_explorer()
-
-        # Footer
-        st.markdown("---")
-        st.markdown("""
-        <div class="footer">
-            <p>VoyageAI | Confidence-First Travel Discovery • Built for VOYAGEHACK 3.0</p>
-            <p class="footer-note">Using psychological profiling to eliminate decision anxiety since 2024</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    # =========================================================================
-    # ROUTER
-    # =========================================================================
-    def run(self):
-        """Main application runner — routes based on auth / page state"""
-        if st.session_state.current_page == 'dashboard' and st.session_state.is_authenticated:
-            self.render_dashboard()
-        elif st.session_state.current_page == 'login':
-            self.render_login_section()
+    with f2:
+        if scope_choice == "India Only":
+            reg_opts = ["All"] + sorted({d["state_region"] for d in destinations if d["scope"] == "India"})
+            reg_label = "State / UT (India)"
+        elif scope_choice == "International Only":
+            reg_opts = ["All"] + sorted({d["country"] for d in destinations if d["scope"] == "International"})
+            reg_label = "Country"
         else:
-            self.render_landing_page()
+            reg_opts = ["All"] + sorted({d["state_region"] if d["scope"] == "India" else d["country"] for d in destinations})
+            reg_label = "State / Country"
+        region_choice = st.selectbox(reg_label, reg_opts)
+
+    with f3:
+        cat_opts = ["All"] + DESTINATION_CATEGORIES
+        default_cats = [c for c in st.session_state.selected_categories if c in cat_opts] or ["All"]
+        categories = st.multiselect("Trip Style / Category", cat_opts, default=default_cats)
+        st.session_state.selected_categories = categories or ["All"]
+
+    with f4:
+        search_q = st.text_input("Instant Search", placeholder="e.g., Manali, Bali, Tiger, Snow, Goa...")
+
+    b1, b2, b3, b4 = st.columns([1.6, 1, 1, 1])
+    with b1:
+        budget_range = st.slider(
+            "Total Trip Budget (INR ₹)",
+            min_value=3000,
+            max_value=200000,
+            value=st.session_state.budget_range,
+            step=1000,
+        )
+        st.session_state.budget_range = budget_range
+    with b2:
+        trip_days = st.slider("Trip Duration (Days)", 1, 14, int(st.session_state.trip_days))
+        st.session_state.trip_days = trip_days
+    with b3:
+        months = ["Any", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        travel_month = st.selectbox("Travel Month", months, index=months.index(st.session_state.travel_month))
+        st.session_state.travel_month = travel_month
+    with b4:
+        crowd_tol = st.slider("Crowd Tolerance (1=Quiet, 10=Lively)", 1, 10, int(st.session_state.crowd_tolerance))
+        st.session_state.crowd_tolerance = crowd_tol
+
+    pool = _filter_destinations(destinations, scope_choice, region_choice, categories, search_q)
+    if not pool:
+        st.warning("No destinations match those filters. Try widening your category or search keyword.")
+        return
+
+    engine = ConfidenceEngine()
+    user_prefs = {
+        "budget_min": budget_range[0],
+        "budget_max": budget_range[1],
+        "trip_days": trip_days,
+        "travel_month": travel_month,
+        "weather_priority": st.session_state.weather_priority,
+        "crowd_tolerance": crowd_tol,
+        "travel_dna": st.session_state.travel_dna,
+        "categories": categories,
+    }
+    ranked = engine.calculate_recommendations(pool, user_prefs)
+
+    st.success(f"Found **{len(ranked)}** matching destinations • Showing top **12** ranked by Weighted Geometric Mean Confidence.")
+
+    explainer = GeminiExplainer()
+    user_profile = {"personality_type": st.session_state.personality_type, "dimensions": st.session_state.travel_dna}
+
+    for dest in ranked[:12]:
+        scope_badge = (
+            '<span class="scope-pill-india">🇮🇳 INDIA</span>'
+            if dest["scope"] == "India"
+            else '<span class="scope-pill-intl">🌍 INTERNATIONAL</span>'
+        )
+        attractions_str = " • ".join(dest.get("attractions", [])[:4])
+        st.markdown(
+            f"""
+            <div class="voyage-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                    <div class="voyage-card-title">{dest['name']} <span style="opacity:0.7;font-weight:500;">({dest['state_region']}, {dest['country']})</span></div>
+                    <div>
+                        {scope_badge}
+                        <span class="score-pill">Confidence: {dest['confidence_score']}%</span>
+                    </div>
+                </div>
+                <div class="voyage-card-meta">
+                    🏷️ {dest['category']} • 🗓️ Best: {dest['best_season']} • 🚆 Hub: {dest['nearest_hub']} •
+                    💰 ~₹{dest['estimated_trip_inr']:,} ({trip_days} days | ₹{dest['daily_budget_inr']:,}/day / ${dest['daily_budget_usd']}/day)
+                </div>
+                <p class="voyage-card-desc">{dest['description']}<br><strong>Top Attractions:</strong> {attractions_str}</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        a1, a2, a3 = st.columns([1.2, 1.2, 1.6])
+        with a1:
+            if st.button("📋 View Itinerary & Budget", key=f"itin_{dest['id']}", use_container_width=True):
+                st.session_state.active_dest_id = dest["id"]
+                go_to("Compare")
+        with a2:
+            in_cmp = dest["id"] in st.session_state.compare_ids
+            lbl = "✓ Added to Compare" if in_cmp else "⚖️ Add to Compare"
+            if st.button(lbl, key=f"cmp_{dest['id']}", use_container_width=True):
+                if in_cmp:
+                    st.session_state.compare_ids.remove(dest["id"])
+                elif len(st.session_state.compare_ids) < 4:
+                    st.session_state.compare_ids.append(dest["id"])
+                else:
+                    st.warning("Compare supports up to 4 destinations at once.")
+                st.rerun()
+        with a3:
+            with st.expander("🤖 AI Why This Trip & Regret Preview"):
+                exp = explainer.generate_trip_explanation(dest, user_profile, user_prefs)
+                st.markdown(f'<div class="ai-box-why"><strong>✅ Why This Trip?</strong><br>{exp["justification"]}</div>', unsafe_allow_html=True)
+                st.markdown(f'<div class="ai-box-regret"><strong>⚠️ Regret Preview</strong><br>{exp["regret_preview"]}</div>', unsafe_allow_html=True)
 
 
-def main():
-    """Application entry point"""
-    try:
-        app = VoyageAIApp()
-        app.run()
-    except Exception as e:
-        st.error(f"Application error: {str(e)}")
-        st.info("Please refresh the page or try again later.")
+def map_page(destinations: List[Dict[str, Any]]) -> None:
+    """Interactive India & World Scatter Map using Plotly."""
+    st.markdown("## 🗺️ Interactive India & Global Destination Map")
+
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        map_scope = st.radio("Map View", ["India Focus", "World View"], horizontal=True)
+    with m2:
+        map_cat = st.selectbox("Filter Category", ["All"] + DESTINATION_CATEGORIES)
+    with m3:
+        max_daily = st.slider("Max Daily Budget (₹)", 1500, 25000, 15000, 500)
+
+    pts = destinations
+    if map_scope == "India Focus":
+        pts = [d for d in pts if d["scope"] == "India"]
+    if map_cat != "All":
+        pts = [d for d in pts if d["category"] == map_cat]
+    pts = [d for d in pts if d["daily_budget_inr"] <= max_daily]
+
+    if not pts:
+        st.info("No destinations match the current map filters.")
+        return
+
+    df = pd.DataFrame(pts)
+    fig = px.scatter_geo(
+        df,
+        lat="lat",
+        lon="lon",
+        hover_name="name",
+        color="category",
+        size="weather_score",
+        size_max=14,
+        hover_data={
+            "state_region": True,
+            "country": True,
+            "daily_budget_inr": ":,.0f",
+            "best_season": True,
+            "lat": False,
+            "lon": False,
+            "weather_score": False,
+        },
+        title=f"Showing {len(df)} Curated Destinations ({map_scope})",
+    )
+    if map_scope == "India Focus":
+        fig.update_geos(
+            scope="asia",
+            center=dict(lat=22.5, lon=80.0),
+            projection_scale=4.2,
+            showland=True,
+            landcolor="rgba(128,128,128,0.12)",
+            showcountries=True,
+            countrycolor="rgba(128,128,128,0.35)",
+            bgcolor="rgba(0,0,0,0)",
+        )
+    else:
+        fig.update_geos(
+            projection_type="natural earth",
+            showland=True,
+            landcolor="rgba(128,128,128,0.12)",
+            showcountries=True,
+            countrycolor="rgba(128,128,128,0.35)",
+            bgcolor="rgba(0,0,0,0)",
+        )
+
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        height=600,
+        margin=dict(l=0, r=0, t=48, b=0),
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+
+def compare_and_itinerary_page(destinations: List[Dict[str, Any]]) -> None:
+    """Side-by-Side Comparison Radar + Cost Estimator & Day-by-Day Itinerary."""
+    st.markdown("## ⚖️ Side-by-Side Comparison & Day-by-Day Itinerary")
+
+    by_id = {d["id"]: d for d in destinations}
+    all_names = {f"{d['name']} ({d['state_region']}, {d['country']})": d["id"] for d in destinations}
+    label_list = list(all_names.keys())
+
+    # 1. Side-by-Side Comparison
+    st.markdown("### 📡 Compare Destinations (7-D DNA Radar)")
+    default_labels = [lbl for lbl, did in all_names.items() if did in st.session_state.compare_ids]
+    if not default_labels:
+        default_labels = label_list[:3]
+
+    chosen_labels = st.multiselect(
+        "Select 2 to 4 destinations to compare side-by-side",
+        label_list,
+        default=default_labels[:4],
+        max_selections=4,
+    )
+    chosen_dests = [by_id[all_names[lbl]] for lbl in chosen_labels if lbl in all_names]
+
+    if chosen_dests:
+        c_left, c_right = st.columns([1.15, 1])
+        with c_left:
+            series = [{"name": d["name"], "dna": d["dna_affinity"]} for d in chosen_dests]
+            st.plotly_chart(_plot_dna_radar(series, title="7-D Destination Comparison"), use_container_width=True)
+        with c_right:
+            rows = [
+                {
+                    "Destination": d["name"],
+                    "Scope": d["scope"],
+                    "Category": d["category"],
+                    "Daily (₹)": f"₹{d['daily_budget_inr']:,}",
+                    "Daily ($)": f"${d['daily_budget_usd']}",
+                    "Ideal Days": d["ideal_duration"],
+                    "Best Season": d["best_season"],
+                }
+                for d in chosen_dests
+            ]
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    st.markdown("---")
+    st.markdown("### 🗓️ Trip Cost Estimator & Day-by-Day Itinerary")
+
+    active_default_idx = 0
+    if st.session_state.active_dest_id and st.session_state.active_dest_id in by_id:
+        active_d = by_id[st.session_state.active_dest_id]
+        active_lbl = f"{active_d['name']} ({active_d['state_region']}, {active_d['country']})"
+        if active_lbl in label_list:
+            active_default_idx = label_list.index(active_lbl)
+
+    ic1, ic2 = st.columns([2, 1])
+    with ic1:
+        selected_lbl = st.selectbox("Choose Destination for Itinerary", label_list, index=active_default_idx)
+    with ic2:
+        days = st.slider("Itinerary Days", 1, 10, int(st.session_state.trip_days), key="itin_days_slider")
+
+    target_dest = by_id[all_names[selected_lbl]]
+    plan = generate_itinerary_and_budget(target_dest, trip_days=days)
+
+    k1, k2, k3 = st.columns(3)
+    k1.metric("Estimated Total (INR)", f"₹{plan['total_inr']:,}", f"₹{target_dest['daily_budget_inr']:,}/day")
+    k2.metric("Estimated Total (USD)", f"${plan['total_usd']:,.0f}", f"${target_dest['daily_budget_usd']}/day")
+    k3.metric("Nearest Transit Hub", target_dest["nearest_hub"], target_dest["best_season"])
+
+    p_left, p_right = st.columns([1, 1.3])
+    with p_left:
+        bd = plan["breakdown_inr"]
+        pie = px.pie(
+            names=list(bd.keys()),
+            values=list(bd.values()),
+            title=f"{days}-Day Cost Breakdown (INR)",
+            hole=0.45,
+        )
+        pie.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=340)
+        st.plotly_chart(pie, use_container_width=True)
+
+    with p_right:
+        st.markdown(f"#### 📍 {days}-Day Suggested Itinerary for {target_dest['name']}")
+        for item in plan["itinerary"]:
+            st.markdown(
+                f'<div class="voyage-card" style="padding:14px 16px;margin-bottom:10px;"><strong>{item["day"]}</strong><br><span style="opacity:0.88;">{item["plan"]}</span></div>',
+                unsafe_allow_html=True,
+            )
+
+
+def main() -> None:
+    init_state()
+    destinations = get_all_destinations()
+    render_top_navbar()
+
+    page = st.session_state.page
+    if page == "Home":
+        landing_page(destinations)
+    elif page == "DNA":
+        dna_quiz_page()
+    elif page == "Recommender":
+        recommender_page(destinations)
+    elif page == "Map":
+        map_page(destinations)
+    elif page == "Compare":
+        compare_and_itinerary_page(destinations)
+    else:
+        landing_page(destinations)
+
+    st.markdown(
+        '<div class="voyage-footer">VoyageAI v2.0 • Confidence-First AI Travel Decision Engine • Developed by Nishant Raj</div>',
+        unsafe_allow_html=True,
+    )
+
 
 if __name__ == "__main__":
     main()

@@ -1,149 +1,75 @@
-# ✈️ VoyageAI — Discover Travel with Confidence
+<div align="center">
 
-**A confidence-first travel discovery platform** that uses psychological profiling to eliminate decision anxiety and match you with destinations that truly resonate — before you ever pack a bag.
+<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=700&size=28&pause=1000&color=38BDF8&center=true&vCenter=true&width=780&lines=VoyageAI+v2.0+%E2%80%94+AI+Travel+Decision+Engine;468%2B+Curated+India+%26+Global+Destinations;7-D+Travel+DNA+%2B+Weighted+Geometric+Mean+Scoring" alt="VoyageAI v2.0 Typing Banner" />
 
-[![Python](https://img.shields.io/badge/Python-3.9%2B-blue?logo=python)](https://www.python.org/)
-[![Streamlit](https://img.shields.io/badge/Built%20with-Streamlit-FF4B4B?logo=streamlit)](https://streamlit.io/)
-[![License](https://img.shields.io/badge/License-MIT-green)](#-license)
-[![GitHub stars](https://img.shields.io/github/stars/thenishantraj/voyage-ai?style=social)](https://github.com/thenishantraj/voyage-ai/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/thenishantraj/voyage-ai?style=social)](https://github.com/thenishantraj/voyage-ai/network/members)
+# ✈️ VoyageAI v2.0
 
----
+**A Confidence-First AI Travel Decision Engine combining 7-Dimensional Travel DNA Profiling, Weighted Geometric Mean Scoring, Interactive India & World Maps, and Instant INR/USD Itinerary Planning.**
 
-## 🌟 Overview
+[![Live App](https://img.shields.io/badge/Live%20App-VoyageAI%20v2.0-10B981?style=for-the-badge&logo=streamlit&logoColor=white)](https://voyage-ai-nishant.streamlit.app/)
+[![Destinations](https://img.shields.io/badge/Destinations-468%2B%20Curated-38BDF8?style=for-the-badge&logo=googlemaps&logoColor=white)](https://voyage-ai-nishant.streamlit.app/)
+[![India Coverage](https://img.shields.io/badge/India%20Coverage-333%2B%20Places-F97316?style=for-the-badge)](https://voyage-ai-nishant.streamlit.app/)
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Gemini AI](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 
-VoyageAI eliminates travel decision fatigue by combining **psychological profiling**, an **AI-powered confidence engine**, and an **interactive destination explorer** into one seamless Streamlit experience — wrapped in a modern glassmorphism UI with a full pre-login landing page, login/signup flow, and an authenticated dashboard.
-
----
-
-## ✨ Features
-
-### 🧬 Psychological Travel DNA Profiling
-A 5-minute quiz classifies travelers into one of **seven travel archetypes** — Adventure Seeker, Culture Connoisseur, Luxury Escapist, Nature Immerser, Urban Explorer, Relaxation Chaser, and Social Connector — based on seven core psychological dimensions.
-
-### 🤖 AI-Powered Confidence Engine & Regret Preview
-Every destination match ships with a **confidence score** and an honest, LLM-generated **"Regret Preview"**, so travelers know the trade-offs before they commit — not just the highlights.
-
-### 🌍 Interactive Destination Explorer
-Filter 25+ curated global destinations by category, budget, and season, with rich cards covering cost, climate, highlights, and DNA affinity.
-
-### 🚪 Pre-Login Landing Page & Auth Flow
-- **Public landing page** — hero section, animated stats, "How It Works", feature showcase, a read-only demo preview, testimonials, and a final CTA — all visible before signing in.
-- **Login / Sign-up section** — clean glassmorphism auth card with email/password forms and social-login placeholders.
-- **Authenticated dashboard** — the full Travel DNA Quiz, Trip Planner, and Destination Explorer unlock only after login, with session-based routing (`st.session_state`) and a logout control.
-
-### 🎨 Glassmorphism Design System
-Custom CSS with `backdrop-filter` blur effects, gradient text, smooth hover animations, a responsive layout, and scroll-friendly navigation — no external UI framework required.
+</div>
 
 ---
 
-## 🧠 Tech Stack
+## 🌟 Vision & Core Capabilities
 
-| Layer            | Technology                                      |
-|-------------------|--------------------------------------------------|
-| Frontend/App      | [Streamlit](https://streamlit.io/)               |
-| Language          | Python 3.9+                                       |
-| Data & Scoring    | pandas, numpy, scikit-learn                       |
-| Visualizations    | Plotly (radar charts, gauges)                     |
-| AI Explanations   | LLMs (trip justifications & regret previews)      |
-| Styling           | Custom CSS (Glassmorphism / Gradient design system) |
-| Config            | python-dotenv                                     |
+Most travel apps drown users in generic top-10 lists without explaining *why* a trip fits—or what trade-offs await. **VoyageAI v2.0** transforms trip planning into a transparent, math-backed decision pipeline across **333+ Indian destinations** and **135+ global destinations**:
+
+- **No-Sidebar Web App & Landing Experience:** Clean horizontal top navigation with an instant Landing Page, category spotlights, and adaptive Light & Dark mode contrast.
+- **7-Dimensional Travel DNA Profiler:** Evaluates Adventure, Relaxation, Culture, Nature, Food & Nightlife, Budget-Friendliness, and Safety/Family alignment.
+- **Weighted Geometric Mean Confidence Engine:** Balances INR budget fit, seasonal weather alignment, crowd tolerance, category match, and cosine Travel DNA similarity.
+- **Honest AI Justification & Regret Previews:** Generates personalized *"Why This Trip?"* insights alongside candid *"Regret Previews"* for crowds, weather windows, and logistics.
+- **Interactive India & World Map + Itinerary Builder:** Explore destinations geographically on Plotly maps, compare up to 4 places on a 7-D Radar Chart, and inspect Stay/Food/Transport INR & USD breakdowns.
 
 ---
 
-## 📂 Project Structure
+## 🧩 Feature Matrix
 
-```
-voyage-ai/
-├── app.py                     # Main Streamlit app — landing page, auth flow, dashboard
-├── styles.css                 # Glassmorphism design system + landing page styles
-├── requirements.txt           # Python dependencies
-├── src/
-│   ├── __init__.py
-│   ├── travel_dna.py          # Psychological profiling engine (Travel DNA quiz)
-│   ├── recommendation_engine.py  # Confidence scoring & recommendation logic
-│   ├── gemini_client.py       # LLM-powered trip justifications & regret previews
-│   ├── synthetic_data.py      # 25+ destination dataset
-│   └── utils.py                # Shared UI helpers (glass cards, gauges, formatting)
-└── README.md
+| Module | What It Delivers | Key Intelligence |
+| :--- | :--- | :--- |
+| 🏠 **Command Landing** | Instant overview, live dataset stats & 8 travel-style spotlights | One-click category jumps across Hill Stations, Beaches, Heritage, Spiritual & Hidden Gems |
+| 🧬 **Travel DNA Profiler** | 7-D slider profiling & live Plotly Radar fingerprint | Classifies traveler archetypes (*Adventure Seeker*, *Culture Connoisseur*, *Nature Immerser*, etc.) |
+| 🎯 **Smart Recommender** | `India Only` / `International Only` / `Both` + State, Month & INR filters | Weighted Geometric Mean confidence scores + Gemini `2.5 Flash` explanations |
+| 🗺️ **Explore Map** | Interactive India-focus & World Plotly `scatter_geo` visualization | Filter by category and daily INR budget with rich hover telemetry |
+| ⚖️ **Compare & Itinerary** | Side-by-side 7-D Radar comparison + Day-by-Day trip planner | 45/25/20/10 Stay-Food-Transport-Activities budget split in INR & USD |
+
+---
+
+## 🔄 Decision Pipeline Architecture
+
+```mermaid
+flowchart LR
+    U[Traveler Preferences & INR Budget] --> DNA[7-D Travel DNA Profiler]
+    DS[(468+ India & Global Dataset)] --> F[Scope, Region, Month & Style Filter]
+    DNA --> Engine[Weighted Geometric Mean Engine]
+    F --> Engine
+    Engine --> Rank[Ranked Confidence Recommendations]
+    Rank --> AI[Gemini 2.5 Flash: Why This Trip + Regret Preview]
+    Rank --> Map[Interactive India / World Scatter Map]
+    Rank --> Cmp[7-D Radar Comparison & Day-by-Day Itinerary]
 ```
 
-> **Note:** `app.py`, `styles.css`, and `requirements.txt` live at the project root; everything else sits inside `src/`, since `app.py` imports via `from src.<module> import ...`.
+---
+
+## 🛠️ Technology Stack
+
+- **Frontend & Visualizations:** Streamlit (No-Sidebar Adaptive UI), Plotly Express & Graph Objects (Radar, Pie, Geo Maps)
+- **Scoring & Data Science:** NumPy, Pandas, Cosine Similarity, Weighted Geometric Mean Algorithm
+- **AI Narrative Engine:** Google Generative AI (`gemini-2.5-flash` / `gemini-1.5-flash` with deterministic telemetry fallback)
 
 ---
 
-## ⚙️ Installation & Setup
+<div align="center">
 
-### 1. Clone the repository
-```bash
-git clone https://github.com/thenishantraj/voyage-ai.git
-cd voyage-ai
-```
+### 👨‍💻 Developed By **Nishant Raj**
 
-### 2. Create a virtual environment (recommended)
-```bash
-python -m venv venv
-source venv/bin/activate      # On Windows: venv\Scripts\activate
-```
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Nishant%20Raj-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/thenishantraj)
+[![GitHub](https://img.shields.io/badge/GitHub-thenishantraj-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/thenishantraj)
+[![Email](https://img.shields.io/badge/Email-nishantraj6581%40gmail.com-EA4335?style=for-the-badge&logo=gmail&logoColor=white)](mailto:nishantraj6581@gmail.com)
 
-### 3. Install dependencies
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Configure your API key
-Create a `.streamlit/secrets.toml` file in the project root:
-```toml
-GEMINI_API_KEY = "your-llm-api-key-here"
-```
-> If no key is provided, the app automatically falls back to high-quality **mock explanations** — so it works out of the box for demos too.
-
-### 5. Run the app
-```bash
-streamlit run app.py
-```
-The app will open at `http://localhost:8501`.
-
----
-
-## 🖥️ App Flow
-
-1. **Landing Page** — explore features, "How It Works", and a read-only demo preview without signing in.
-2. **Login / Sign Up** — create an account or log in via the glassmorphism auth card.
-3. **Dashboard** — take the Travel DNA Quiz → get confidence-backed destination matches → explore all destinations.
-
----
-
-## 🗺️ Roadmap
-
-- [ ] Real authentication backend (currently demo/mock auth for UI flow)
-- [ ] Persistent user profiles & saved trips
-- [ ] Social login integration (Google / Apple)
-- [ ] More destinations & richer filtering
-- [ ] Trip booking integrations
-
----
-
-## 🤝 Contributing
-
-Contributions, issues, and feature requests are welcome!
-Feel free to check the [issues page](https://github.com/thenishantraj/voyage-ai/issues) or open a pull request.
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** — feel free to use, modify, and share.
-
----
-
-## 👨‍💻 Developer
-
-Made with ❤️ and 🤖 by **Nishant Raj**
-
-*"Optimize Your Life, Amplify Your Potential"*
-
-[![GitHub stars](https://img.shields.io/github/stars/thenishantraj/voyage-ai?style=social)](https://github.com/thenishantraj/voyage-ai/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/thenishantraj/voyage-ai?style=social)](https://github.com/thenishantraj/voyage-ai/network/members)
-
-🔗 [GitHub](https://github.com/thenishantraj) • 📦 [Repository](https://github.com/thenishantraj/voyage-ai)
+</div>

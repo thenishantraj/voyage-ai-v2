@@ -1,627 +1,206 @@
-/* VoyageAI - Premium Travel Tech CSS */
-/* Glassmorphism Design System */
+/* VoyageAI v2.0 — Adaptive Light & Dark Theme Styles (No-Sidebar Web App) */
 
-:root {
-    --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-    --glass-bg: rgba(255, 255, 255, 0.1);
-    --glass-border: rgba(255, 255, 255, 0.2);
-    --shadow-soft: 0 8px 32px rgba(0, 0, 0, 0.1);
-    --shadow-hard: 0 20px 60px rgba(0, 0, 0, 0.15);
-    --text-primary: #1e293b;
-    --text-secondary: #64748b;
-    --success: #10b981;
-    --warning: #f59e0b;
-    --danger: #ef4444;
-    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+/* Completely hide Streamlit sidebar & toggle */
+section[data-testid="stSidebar"] {
+    display: none !important;
+}
+button[data-testid="stSidebarCollapsedControl"],
+[data-testid="collapsedControl"] {
+    display: none !important;
 }
 
-/* Base Styles */
-.stApp {
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-    min-height: 100vh;
+header[data-testid="stHeader"] {
+    background: transparent;
 }
 
-/* Hero Section */
-.hero-container {
-    background: var(--glass-bg);
-    backdrop-filter: blur(10px);
-    border-radius: 24px;
-    border: 1px solid var(--glass-border);
-    padding: 4rem 2rem;
-    margin: 2rem 0;
-    box-shadow: var(--shadow-soft);
-    text-align: center;
+.block-container {
+    padding-top: 1.4rem;
+    padding-bottom: 3rem;
+    max-width: 1260px;
 }
 
-.hero-title {
-    font-size: 3.5rem;
-    font-weight: 800;
-    background: var(--primary-gradient);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin-bottom: 1rem;
-    line-height: 1.2;
-}
-
-.hero-subtitle {
-    font-size: 1.2rem;
-    color: var(--text-secondary);
-    max-width: 800px;
-    margin: 0 auto 2rem;
-    line-height: 1.6;
-}
-
-.gradient-text {
-    background: var(--secondary-gradient);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    font-weight: 800;
-}
-
-.hero-stats {
+/* Top Navbar Container */
+.voyage-navbar {
     display: flex;
-    justify-content: center;
-    gap: 3rem;
-    margin-top: 3rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    border-radius: 16px;
+    background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+    border: 1px solid rgba(128, 128, 128, 0.22);
+    margin-bottom: 18px;
 }
 
-.stat {
-    text-align: center;
-}
-
-.stat-number {
-    display: block;
-    font-size: 2.5rem;
+.voyage-brand {
+    font-size: 1.25rem;
     font-weight: 800;
-    background: var(--primary-gradient);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    letter-spacing: -0.3px;
+}
+
+.voyage-sub {
+    font-size: 0.82rem;
+    opacity: 0.75;
+}
+
+/* Hero Banner */
+.voyage-hero {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.16) 0%, rgba(99, 102, 241, 0.16) 50%, rgba(16, 185, 129, 0.14) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    border-radius: 20px;
+    padding: 36px 34px;
+    margin-bottom: 22px;
+}
+
+.voyage-badge {
+    display: inline-block;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    background: rgba(14, 165, 233, 0.18);
+    border: 1px solid rgba(14, 165, 233, 0.4);
+    color: #38bdf8;
+    margin-bottom: 12px;
+}
+
+.voyage-hero h1 {
+    margin: 0 0 10px 0;
+    font-size: 2.35rem;
+    font-weight: 800;
+    line-height: 1.18;
+}
+
+.voyage-hero p {
+    margin: 0;
+    font-size: 1.04rem;
+    opacity: 0.88;
+    line-height: 1.6;
+    max-width: 820px;
+}
+
+/* Adaptive Glassmorphic Cards */
+.voyage-card {
+    background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+    border: 1px solid rgba(128, 128, 128, 0.22);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 16px;
+    transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.voyage-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(56, 189, 248, 0.55);
+}
+
+.voyage-card-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 0 0 6px 0;
+}
+
+.voyage-card-meta {
+    font-size: 0.85rem;
+    opacity: 0.78;
+    margin-bottom: 10px;
+}
+
+.voyage-card-desc {
+    font-size: 0.92rem;
+    opacity: 0.88;
+    line-height: 1.52;
+    margin: 0;
+}
+
+/* Stat Boxes */
+.stat-box {
+    background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+    border: 1px solid rgba(128, 128, 128, 0.22);
+    border-radius: 14px;
+    padding: 18px 20px;
 }
 
 .stat-label {
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-/* Glass Cards */
-.glass-card {
-    background: var(--glass-bg);
-    backdrop-filter: blur(10px);
-    border-radius: 16px;
-    border: 1px solid var(--glass-border);
-    padding: 1.5rem;
-    box-shadow: var(--shadow-soft);
-    transition: var(--transition-smooth);
-    height: var(--card-height, auto);
-}
-
-.glass-card:hover {
-    transform: translateY(-5px);
-    box-shadow: var(--shadow-hard);
-    border-color: rgba(255, 255, 255, 0.3);
-}
-
-.card-title {
-    font-size: 1.25rem;
+    font-size: 0.78rem;
     font-weight: 700;
-    color: var(--text-primary);
-    margin-bottom: 1rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-/* Section Headers */
-.section-header {
-    font-size: 2rem;
-    font-weight: 800;
-    color: var(--text-primary);
-    margin: 2rem 0 1.5rem;
-    padding-left: 0.5rem;
-    border-left: 4px solid;
-    border-image: var(--primary-gradient) 1;
-}
-
-/* Quiz Components */
-.question-text {
-    font-size: 1.3rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 1.5rem;
-    line-height: 1.5;
-}
-
-.progress-container {
-    background: var(--glass-bg);
-    backdrop-filter: blur(10px);
-    border-radius: 16px;
-    padding: 2rem;
-    border: 1px solid var(--glass-border);
-    margin-bottom: 2rem;
-}
-
-.progress-text {
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 1rem;
-}
-
-.progress-bar {
-    height: 8px;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 4px;
-    overflow: hidden;
-    margin-bottom: 1rem;
-}
-
-.progress-fill {
-    height: 100%;
-    background: var(--primary-gradient);
-    border-radius: 4px;
-    transition: width 0.5s ease;
-}
-
-.progress-stats {
-    display: flex;
-    justify-content: space-between;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-}
-
-.insights-title {
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 1.5rem 0 1rem;
-}
-
-.insight-item {
-    background: rgba(255, 255, 255, 0.05);
-    padding: 0.75rem 1rem;
-    border-radius: 8px;
-    margin-bottom: 0.5rem;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    border-left: 3px solid transparent;
-    transition: var(--transition-smooth);
-}
-
-.insight-item:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-left-color: #667eea;
-}
-
-/* Recommendation Styles */
-.recommendation-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 1rem;
-}
-
-.confidence-badge {
-    padding: 0.5rem 1rem;
-    border: 2px solid;
-    border-radius: 50px;
-    text-align: center;
-    min-width: 100px;
-}
-
-.confidence-score {
-    display: block;
-    font-size: 1.5rem;
-    font-weight: 800;
-    line-height: 1;
-}
-
-.confidence-label {
-    font-size: 0.8rem;
     text-transform: uppercase;
-    letter-spacing: 1px;
+    letter-spacing: 0.6px;
+    opacity: 0.74;
+}
+
+.stat-value {
+    font-size: 1.75rem;
+    font-weight: 800;
+    margin: 4px 0 2px 0;
+}
+
+.stat-sub {
+    font-size: 0.82rem;
     opacity: 0.8;
 }
 
-.destination-description {
-    color: var(--text-secondary);
-    line-height: 1.6;
-    margin-bottom: 1.5rem;
-}
-
-.metric-card {
-    text-align: center;
-    padding: 1rem;
-    background: rgba(255, 255, 255, 0.05);
-    border-radius: 12px;
-    transition: var(--transition-smooth);
-}
-
-.metric-card:hover {
-    background: rgba(255, 255, 255, 0.1);
-    transform: translateY(-2px);
-}
-
-.metric-label {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    margin-bottom: 0.5rem;
-}
-
-.metric-value {
-    font-size: 1.5rem;
+/* Score Pill */
+.score-pill {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
     font-weight: 700;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    color: #10b981;
 }
 
-/* AI Explanation */
-.ai-explanation {
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
-    padding: 1.5rem;
+.scope-pill-india {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(249, 115, 22, 0.16);
+    border: 1px solid rgba(249, 115, 22, 0.4);
+    color: #fb923c;
+}
+
+.scope-pill-intl {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.4);
+    color: #60a5fa;
+}
+
+/* AI Justification & Regret Cards */
+.ai-box-why {
+    background: rgba(16, 185, 129, 0.10);
+    border-left: 4px solid #10b981;
     border-radius: 12px;
-    border-left: 4px solid #667eea;
-    margin: 1rem 0;
-    line-height: 1.6;
+    padding: 16px 18px;
+    margin: 10px 0;
 }
 
-.regret-preview {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(217, 70, 239, 0.05) 100%);
-    padding: 1rem;
-    border-radius: 8px;
-    margin-top: 1rem;
+.ai-box-regret {
+    background: rgba(245, 158, 11, 0.10);
     border-left: 4px solid #f59e0b;
-}
-
-/* Buttons */
-.stButton>button {
-    background: var(--primary-gradient);
-    color: white;
-    border: none;
-    padding: 0.75rem 2rem;
-    border-radius: 50px;
-    font-weight: 600;
-    transition: var(--transition-smooth);
-}
-
-.stButton>button:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-hard);
-}
-
-/* Custom Selects & Inputs */
-.stSelectbox,
-.stSlider,
-.stDateInput {
-    background: var(--glass-bg);
-    backdrop-filter: blur(10px);
     border-radius: 12px;
-    padding: 0.5rem;
+    padding: 16px 18px;
+    margin: 10px 0;
 }
 
-/* Footer */
-.footer {
-    text-align: center;
-    padding: 2rem;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-}
-
-.footer-note {
-    font-size: 0.8rem;
-    opacity: 0.7;
-    margin-top: 0.5rem;
-}
-
-/* Animations */
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-.glass-card,
-.progress-container,
-.recommendation-header {
-    animation: fadeIn 0.6s ease-out;
-}
-
-/* Responsive Design */
-@media (max-width: 768px) {
-    .hero-title {
-        font-size: 2.5rem;
-    }
-
-    .hero-stats {
-        flex-direction: column;
-        gap: 1.5rem;
-    }
-
-    .stat-number {
-        font-size: 2rem;
-    }
-}
-
-/* ==========================================================================
-   VoyageAI — Pre-Login Landing Page
-   ========================================================================== */
-
-html {
-    scroll-behavior: smooth;
-}
-
-/* --- Navbar --- */
-.vy-navbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 1rem;
-    background: var(--glass-bg);
-    backdrop-filter: blur(12px);
-    border: 1px solid var(--glass-border);
-    border-radius: 16px;
-    padding: 1rem 1.5rem;
-    margin-bottom: 1rem;
-    box-shadow: var(--shadow-soft);
-    position: sticky;
-    top: 0.5rem;
-    z-index: 999;
-}
-
-.vy-navbar-brand {
-    font-size: 1.4rem;
-    font-weight: 800;
-    color: var(--text-primary);
-}
-
-.vy-navbar-links {
-    display: flex;
-    align-items: center;
-    gap: 1.75rem;
-    flex-wrap: wrap;
-}
-
-.vy-nav-link {
-    color: var(--text-secondary);
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 0.95rem;
-    transition: var(--transition-smooth);
-}
-
-.vy-nav-link:hover {
-    color: #667eea;
-}
-
-.vy-nav-cta {
-    background: var(--primary-gradient);
-    color: white !important;
-    text-decoration: none;
-    font-weight: 700;
-    font-size: 0.9rem;
-    padding: 0.6rem 1.4rem;
-    border-radius: 50px;
-    transition: var(--transition-smooth);
-    box-shadow: var(--shadow-soft);
-    display: inline-block;
-}
-
-.vy-nav-cta:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-hard);
-}
-
-/* --- Generic pill buttons used across landing sections --- */
-.vy-btn {
-    display: inline-block;
-    text-decoration: none;
-    font-weight: 700;
-    padding: 0.85rem 2rem;
-    border-radius: 50px;
-    transition: var(--transition-smooth);
-    font-size: 1rem;
-    border: 2px solid transparent;
-}
-
-.vy-btn-primary {
-    background: var(--primary-gradient);
-    color: white !important;
-    box-shadow: var(--shadow-soft);
-}
-
-.vy-btn-primary:hover {
-    transform: translateY(-3px) scale(1.02);
-    box-shadow: var(--shadow-hard);
-}
-
-.vy-btn-secondary {
-    background: transparent;
-    color: var(--text-primary) !important;
-    border: 2px solid var(--glass-border);
-    backdrop-filter: blur(10px);
-}
-
-.vy-btn-secondary:hover {
-    border-color: #667eea;
-    transform: translateY(-3px);
-    color: #667eea !important;
-}
-
-/* --- Hero additions --- */
-.vy-hero-badge {
-    display: inline-block;
-    background: rgba(102, 126, 234, 0.12);
-    color: #667eea;
-    font-weight: 700;
-    font-size: 0.85rem;
-    padding: 0.4rem 1rem;
-    border-radius: 50px;
-    margin-bottom: 1.25rem;
-    letter-spacing: 0.5px;
-}
-
-.vy-hero-cta-group {
-    display: flex;
-    justify-content: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-    margin-bottom: 1rem;
-}
-
-/* --- How it works steps --- */
-.vy-step-card {
-    text-align: center;
-    position: relative;
-}
-
-.vy-step-number {
-    position: absolute;
-    top: 1rem;
-    right: 1.25rem;
-    font-size: 2rem;
-    font-weight: 800;
-    color: rgba(102, 126, 234, 0.15);
-}
-
-.vy-step-icon {
-    font-size: 2.5rem;
-    margin-bottom: 0.75rem;
-}
-
-.vy-step-desc {
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    line-height: 1.6;
-}
-
-/* --- Feature showcase --- */
-.vy-feature-card {
-    text-align: left;
-}
-
-.vy-feature-icon {
-    font-size: 2.25rem;
-    margin-bottom: 0.5rem;
-}
-
-.vy-feature-link {
-    display: inline-block;
-    margin-top: 1rem;
-    color: #667eea;
-    text-decoration: none;
-    font-weight: 700;
-    font-size: 0.9rem;
-    transition: var(--transition-smooth);
-}
-
-.vy-feature-link:hover {
-    transform: translateX(4px);
-}
-
-/* --- Demo preview cards --- */
-.vy-demo-card {
-    position: relative;
-}
-
-.vy-demo-badge {
-    display: inline-block;
-    background: rgba(245, 158, 11, 0.15);
-    color: #f59e0b;
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 0.5px;
-    padding: 0.2rem 0.6rem;
-    border-radius: 50px;
-    margin-bottom: 0.75rem;
-}
-
-/* --- Testimonials --- */
-.vy-testimonial-card {
-    text-align: center;
-}
-
-.vy-testimonial-avatar {
-    font-size: 2.5rem;
-    margin-bottom: 0.75rem;
-}
-
-.vy-testimonial-name {
-    margin-top: 1rem;
-    font-weight: 700;
-    color: var(--text-primary);
-}
-
-.vy-testimonial-tag {
-    font-size: 0.85rem;
-    color: #667eea;
+.stButton > button {
+    border-radius: 10px;
     font-weight: 600;
 }
 
-/* --- Final CTA banner --- */
-.vy-final-cta {
+.voyage-footer {
+    margin-top: 38px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(128, 128, 128, 0.22);
     text-align: center;
-    padding: 3rem 2rem;
-    margin: 2rem 0;
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.08) 100%);
-}
-
-/* --- Auth (login / signup) section --- */
-.vy-auth-wrap {
-    padding: 2rem 0 3rem;
-}
-
-.vy-auth-card {
-    padding: 2.5rem 2rem;
-}
-
-.vy-auth-divider {
-    text-align: center;
-    color: var(--text-secondary);
     font-size: 0.85rem;
-    margin: 1.25rem 0 1rem;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-/* --- Fade-in on load for landing sections --- */
-.vy-fade-in {
-    animation: fadeIn 0.7s ease-out;
-}
-
-/* --- Hover lift for all glass cards on the landing page --- */
-.vy-step-card:hover,
-.vy-feature-card:hover,
-.vy-demo-card:hover,
-.vy-testimonial-card:hover {
-    transform: translateY(-6px) scale(1.01);
-}
-
-@media (max-width: 768px) {
-    .vy-navbar {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .vy-navbar-links {
-        gap: 1rem;
-    }
-
-    .vy-hero-cta-group {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .vy-btn {
-        text-align: center;
-    }
+    opacity: 0.78;
 }

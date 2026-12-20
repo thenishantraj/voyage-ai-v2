@@ -1,445 +1,189 @@
 """
-Confidence Scoring Engine
-Sophisticated algorithm for destination recommendations with confidence scores
+VoyageAI Confidence Scoring Engine
+Combines Weighted Geometric Mean (v1) + Multi-Factor Travel DNA Scoring (v2)
+plus INR/USD Trip Cost Breakdown & Day-by-Day Itinerary Generator.
 """
 
+from typing import Any, Dict, List, Optional
 import numpy as np
-import pandas as pd
-from datetime import datetime
-from typing import Dict, List, Any, Tuple
-from dataclasses import dataclass
-import random
 
-@dataclass
-class Destination:
-    """Destination data structure"""
-    id: str
-    name: str
-    country: str
-    category: str
-    description: str
-    average_cost: float
-    best_season: str
-    travel_time: float
-    highlights: List[str]
-    weather_score: float
-    crowd_score: float
-    dna_affinity: Dict[str, float]  # Affinity scores for each travel dimension
 
 class ConfidenceEngine:
-    """Main engine for calculating confidence scores"""
-    
-    def __init__(self):
-        self.season_weights = self._initialize_season_weights()
-        self.category_affinities = self._initialize_category_affinities()
-        
-    def _initialize_season_weights(self) -> Dict[str, Dict[str, float]]:
-        """Initialize season-based scoring weights"""
-        return {
-            "Spring": {"weather": 0.9, "crowd": 0.7, "cost": 0.6},
-            "Summer": {"weather": 0.8, "crowd": 0.5, "cost": 0.4},
-            "Fall": {"weather": 0.95, "crowd": 0.8, "cost": 0.7},
-            "Winter": {"weather": 0.6, "crowd": 0.9, "cost": 0.8}
+    """Main engine for calculating weighted geometric mean confidence scores."""
+
+    def __init__(self) -> None:
+        self.weights: Dict[str, float] = {
+            "budget_score": 0.25,
+            "dna_match": 0.30,
+            "weather_score": 0.20,
+            "crowd_score": 0.10,
+            "interest_score": 0.15,
         }
-    
-    def _initialize_category_affinities(self) -> Dict[str, Dict[str, float]]:
-        """Initialize category to DNA dimension affinities"""
-        return {
-            "Adventure": {"adventure": 0.9, "comfort": 0.2, "nature": 0.8},
-            "Cultural": {"culture": 0.9, "urban": 0.7, "social": 0.6},
-            "Luxury": {"luxury": 0.9, "comfort": 0.8, "adventure": 0.1},
-            "Nature": {"nature": 0.9, "adventure": 0.6, "comfort": 0.4},
-            "Urban": {"urban": 0.9, "culture": 0.7, "social": 0.8},
-            "Beach": {"comfort": 0.9, "luxury": 0.6, "nature": 0.5},
-            "Wellness": {"comfort": 0.9, "nature": 0.7, "luxury": 0.5}
-        }
-    
-    def calculate_recommendations(self, destinations: List[Dict], 
-                                 user_prefs: Dict) -> List[Dict]:
-        """
-        Calculate confidence-scored destination recommendations
-        
-        Args:
-            destinations: List of destination dictionaries
-            user_prefs: User preferences including travel DNA
-            
-        Returns:
-            List of destinations with confidence scores
-        """
-        recommendations = []
-        
+
+    def calculate_recommendations(
+        self, destinations: List[Dict[str, Any]], user_prefs: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """Score and rank destinations using Weighted Geometric Mean."""
+        recommendations: List[Dict[str, Any]] = []
+        trip_days = int(user_prefs.get("trip_days", 4))
+
         for dest in destinations:
-            scores = self._calculate_individual_scores(dest, user_prefs)
-            confidence_score = self._calculate_confidence_score(scores)
-            
-            recommendation = dest.copy()
-            recommendation.update({
-                "confidence_score": confidence_score,
-                "budget_score": scores["budget_score"],
-                "weather_score": scores["weather_score"],
-                "crowd_score": scores["crowd_score"],
-                "dna_match": scores["dna_match"],
-                "breakdown": scores
-            })
-            
-            recommendations.append(recommendation)
-        
-        return recommendations
-    
-    def _calculate_individual_scores(self, destination: Dict, 
-                                   user_prefs: Dict) -> Dict[str, float]:
-        """Calculate individual component scores"""
-        scores = {}
-        
-        # Budget score (0-10)
-        scores["budget_score"] = self._calculate_budget_score(
-            destination["average_cost"], 
-            user_prefs["budget_min"], 
-            user_prefs["budget_max"]
-        )
-        
-        # Weather score (0-10)
-        scores["weather_score"] = self._calculate_weather_score(
-            destination["weather_score"],
-            user_prefs.get("weather_priority", 5),
-            user_prefs.get("travel_dates", None)
-        )
-        
-        # Crowd score (0-10)
-        scores["crowd_score"] = self._calculate_crowd_score(
-            destination["crowd_score"],
-            user_prefs.get("crowd_tolerance", 5),
-            user_prefs.get("travel_dates", None)
-        )
-        
-        # DNA Match score (0-10)
-        scores["dna_match"] = self._calculate_dna_match(
-            destination,
-            user_prefs.get("travel_dna", None)
-        )
-        
-        # Category relevance (0-10)
-        scores["category_score"] = self._calculate_category_score(
-            destination["category"],
-            user_prefs.get("interests", [])
-        )
-        
-        # Seasonal optimization (0-10)
-        scores["seasonal_score"] = self._calculate_seasonal_score(
-            destination["best_season"],
-            user_prefs.get("travel_dates", None)
-        )
-        
-        return scores
-    
-    def _calculate_budget_score(self, destination_cost: float, 
-                              user_min: float, user_max: float) -> float:
-        """Calculate budget compatibility score"""
-        if destination_cost <= user_min:
-            return 8.0 + (2.0 * (destination_cost / user_min))
-        elif destination_cost <= user_max:
-            # Linear interpolation between min and max
-            normalized = (destination_cost - user_min) / (user_max - user_min)
-            return 10.0 - (normalized * 4.0)  # 10 at min, 6 at max
-        else:
-            # Exponential decay beyond max budget
-            overshoot = destination_cost / user_max
-            return max(0, 6.0 * (1.0 / overshoot))
-    
-    def _calculate_weather_score(self, dest_weather: float, 
-                               user_priority: float, travel_dates: Any) -> float:
-        """Calculate weather compatibility score"""
-        base_score = dest_weather
-        
-        # Adjust based on user priority
-        priority_factor = user_priority / 10.0
-        adjusted_score = base_score * (0.5 + 0.5 * priority_factor)
-        
-        # Seasonal adjustment if dates provided
-        if travel_dates:
-            seasonal_boost = self._get_seasonal_boost(travel_dates)
-            adjusted_score *= (0.7 + 0.3 * seasonal_boost)
-        
-        return min(10.0, adjusted_score)
-    
-    def _calculate_crowd_score(self, dest_crowd: float, 
-                             user_tolerance: float, travel_dates: Any) -> float:
-        """Calculate crowd compatibility score"""
-        # Invert crowd score for destinations (lower crowds = higher score)
-        inverted_crowd = 10.0 - dest_crowd
-        
-        # Match with user tolerance (5 = neutral)
-        tolerance_factor = user_tolerance / 5.0
-        if tolerance_factor <= 1.0:
-            # Prefer lower crowds
-            adjusted_score = inverted_crowd * (1.0 + (1.0 - tolerance_factor))
-        else:
-            # Prefer higher crowds
-            adjusted_score = dest_crowd * (tolerance_factor - 1.0)
-        
-        return min(10.0, adjusted_score / 2.0)  # Normalize to 0-10
-    
-    def _calculate_dna_match(self, destination: Dict, 
-                           travel_dna: Dict) -> float:
-        """Calculate DNA compatibility score"""
-        if not travel_dna:
-            return 5.0  # Neutral score if no DNA profile
-        
-        dna_dimensions = travel_dna.get("dimensions", {})
-        destination_affinity = destination.get("dna_affinity", {})
-        
-        if not destination_affinity:
-            return 5.0
-        
-        # Calculate weighted match
-        total_weight = 0
-        weighted_sum = 0
-        
-        for dimension, user_score in dna_dimensions.items():
-            if dimension in destination_affinity:
-                dest_score = destination_affinity[dimension]
-                similarity = 10.0 - abs(user_score - dest_score)
-                weight = user_score / 10.0  # Weight by user's preference strength
-                
-                weighted_sum += similarity * weight
-                total_weight += weight
-        
-        return weighted_sum / total_weight if total_weight > 0 else 5.0
-    
-    def _calculate_category_score(self, destination_category: str, 
-                                user_interests: List[str]) -> float:
-        """Calculate category relevance score"""
-        category_mapping = {
-            "Adventure": ["Adventure", "Mountains"],
-            "Cultural": ["History", "Cities", "Culture"],
-            "Luxury": ["Shopping", "Wellness"],
-            "Nature": ["Beaches", "Mountains", "Nature"],
-            "Urban": ["Cities", "Food", "Shopping"],
-            "Beach": ["Beaches", "Wellness"],
-            "Wellness": ["Wellness", "Nature"]
-        }
-        
-        if not user_interests:
-            return 5.0
-        
-        category_keywords = category_mapping.get(destination_category, [])
-        matches = sum(1 for interest in user_interests 
-                     if interest in category_keywords)
-        
-        return (matches / len(user_interests)) * 10.0 if user_interests else 5.0
-    
-    def _calculate_seasonal_score(self, best_season: str, 
-                                travel_dates: Any) -> float:
-        """Calculate seasonal optimization score"""
-        if not travel_dates:
-            return 5.0
-        
-        # Parse travel dates (assuming tuple of start and end)
-        try:
-            if isinstance(travel_dates, tuple) and len(travel_dates) >= 2:
-                travel_month = travel_dates[0].month
-            else:
-                travel_month = datetime.now().month
-        except:
-            travel_month = datetime.now().month
-        
-        # Map months to seasons
-        month_to_season = {
-            12: "Winter", 1: "Winter", 2: "Winter",
-            3: "Spring", 4: "Spring", 5: "Spring",
-            6: "Summer", 7: "Summer", 8: "Summer",
-            9: "Fall", 10: "Fall", 11: "Fall"
-        }
-        
-        travel_season = month_to_season.get(travel_month, "Spring")
-        
-        # Score based on season match
-        season_parts = [s.strip() for s in best_season.split(",")]
-        if travel_season in season_parts:
-            return 9.0
-        elif any(s in season_parts for s in ["All", "Year-round"]):
-            return 7.0
-        else:
-            # Adjacent seasons get moderate score
-            season_order = ["Winter", "Spring", "Summer", "Fall"]
-            travel_idx = season_order.index(travel_season)
-            best_seasons_idx = [season_order.index(s) for s in season_parts if s in season_order]
-            
-            if best_seasons_idx:
-                min_distance = min(abs(travel_idx - idx) for idx in best_seasons_idx)
-                if min_distance == 1:
-                    return 6.0
-                else:
-                    return 3.0
-            return 5.0
-    
-    def _get_seasonal_boost(self, travel_dates: Any) -> float:
-        """Get seasonal boost factor for scoring"""
-        # Simplified: peak season = 0.8, shoulder = 1.0, off-season = 1.2
-        try:
-            if isinstance(travel_dates, tuple) and len(travel_dates) >= 2:
-                month = travel_dates[0].month
-            else:
-                month = datetime.now().month
-        except:
-            month = datetime.now().month
-        
-        # Peak seasons (lower boost)
-        peak_months = [6, 7, 8, 12]  # Summer and December
-        # Shoulder seasons (neutral)
-        shoulder_months = [4, 5, 9, 10, 11]
-        # Off-season (higher boost)
-        off_months = [1, 2, 3]
-        
-        if month in peak_months:
-            return 0.8
-        elif month in shoulder_months:
-            return 1.0
-        else:
-            return 1.2
-    
-    def _calculate_confidence_score(self, scores: Dict[str, float]) -> float:
-        """
-        Calculate final confidence score from component scores
-        
-        Uses weighted geometric mean to emphasize balanced performance
-        """
-        weights = {
-            "budget_score": 0.25,      # Most important
-            "dna_match": 0.20,         # Psychological fit
-            "weather_score": 0.15,     # Environmental factors
-            "crowd_score": 0.15,       # Social factors
-            "category_score": 0.15,    # Interest alignment
-            "seasonal_score": 0.10     # Timing optimization
-        }
-        
-        # Ensure all required scores are present
-        for key in weights:
-            if key not in scores:
-                scores[key] = 5.0  # Default neutral score
-        
-        # Calculate weighted geometric mean (penalizes low individual scores more)
-        log_sum = 0
-        weight_sum = 0
-        
-        for key, weight in weights.items():
-            score = max(0.1, scores[key])  # Avoid log(0)
-            log_sum += weight * np.log(score)
-            weight_sum += weight
-        
-        geometric_mean = np.exp(log_sum / weight_sum)
-        
-        # Convert to 0-100 scale
-        confidence_score = geometric_mean * 10
-        
-        # Apply non-linear scaling to create distinction
-        confidence_score = self._apply_confidence_curve(confidence_score)
-        
-        return round(min(100, max(0, confidence_score)), 1)
-    
-    def _apply_confidence_curve(self, score: float) -> float:
-        """
-        Apply S-curve transformation to confidence scores
-        
-        Creates clearer distinction between good (70-85) and excellent (85-100) matches
-        """
-        if score >= 85:
-            # Boost top scores slightly
-            return score + (100 - score) * 0.3
-        elif score >= 70:
-            # Linear for good scores
-            return score
-        elif score >= 50:
-            # Slight penalty for mediocre scores
-            return score * 0.9
-        else:
-            # Strong penalty for poor matches
-            return score * 0.7
-    
-    def get_recommendation_breakdown(self, destination: Dict, 
-                                   user_prefs: Dict) -> Dict[str, Any]:
-        """
-        Get detailed breakdown of recommendation factors
-        
-        Useful for explainable AI and user understanding
-        """
-        scores = self._calculate_individual_scores(destination, user_prefs)
-        confidence = self._calculate_confidence_score(scores)
-        
-        return {
-            "confidence_score": confidence,
-            "component_scores": scores,
-            "primary_strengths": self._identify_strengths(scores),
-            "potential_concerns": self._identify_concerns(scores, destination, user_prefs),
-            "optimization_suggestions": self._generate_optimizations(scores, destination, user_prefs)
-        }
-    
-    def _identify_strengths(self, scores: Dict[str, float]) -> List[str]:
-        """Identify primary strengths based on scores"""
-        strengths = []
-        score_threshold = 8.0
-        
-        if scores.get("budget_score", 0) >= score_threshold:
-            strengths.append("Excellent budget fit")
-        if scores.get("dna_match", 0) >= score_threshold:
-            strengths.append("Perfect personality match")
-        if scores.get("weather_score", 0) >= score_threshold:
-            strengths.append("Ideal weather conditions")
-        if scores.get("category_score", 0) >= score_threshold:
-            strengths.append("Matches your interests")
-        
-        return strengths
-    
-    def _identify_concerns(self, scores: Dict[str, float], 
-                          destination: Dict, user_prefs: Dict) -> List[str]:
-        """Identify potential concerns or trade-offs"""
-        concerns = []
-        concern_threshold = 4.0
-        
-        if scores.get("budget_score", 0) <= concern_threshold:
-            concerns.append("May exceed your budget range")
-        if scores.get("crowd_score", 0) <= concern_threshold:
-            tolerance = user_prefs.get("crowd_tolerance", 5)
-            if tolerance < 5:
-                concerns.append("Potentially crowded during your travel dates")
-            else:
-                concerns.append("May be quieter than preferred")
-        
-        # Check for season mismatch
-        if scores.get("seasonal_score", 0) <= concern_threshold:
-            concerns.append("Not ideal season for this destination")
-        
-        return concerns
-    
-    def _generate_optimizations(self, scores: Dict[str, float], 
-                              destination: Dict, user_prefs: Dict) -> List[str]:
-        """Generate optimization suggestions"""
-        optimizations = []
-        
-        # Budget optimizations
-        if scores.get("budget_score", 0) < 7.0:
-            cost = destination.get("average_cost", 0)
-            budget_max = user_prefs.get("budget_max", 0)
-            
-            if cost > budget_max:
-                savings_needed = cost - budget_max
-                optimizations.append(
-                    f"Consider traveling in shoulder season to save ~${savings_needed:.0f}"
-                )
-        
-        # Timing optimizations
-        if scores.get("seasonal_score", 0) < 7.0:
-            best_season = destination.get("best_season", "")
-            optimizations.append(
-                f"For optimal experience, visit during {best_season}"
+            scores = self._calculate_individual_scores(dest, user_prefs, trip_days)
+            confidence_score = self._weighted_geometric_mean(scores)
+
+            rec = dest.copy()
+            rec.update(
+                {
+                    "confidence_score": round(min(99.5, max(10.0, confidence_score)), 1),
+                    "budget_score": round(scores["budget_score"], 1),
+                    "weather_score_calc": round(scores["weather_score"], 1),
+                    "crowd_score_calc": round(scores["crowd_score"], 1),
+                    "dna_match": round(scores["dna_match"], 1),
+                    "interest_score": round(scores["interest_score"], 1),
+                    "estimated_trip_inr": int(dest.get("daily_budget_inr", 2500) * trip_days),
+                    "estimated_trip_usd": round((dest.get("daily_budget_inr", 2500) * trip_days) / 84.0, 0),
+                    "breakdown": scores,
+                }
             )
-        
-        # Crowd optimizations
-        if scores.get("crowd_score", 0) < 6.0:
-            tolerance = user_prefs.get("crowd_tolerance", 5)
-            if tolerance < 5:
-                optimizations.append(
-                    "Consider early morning visits to popular attractions"
-                )
-        
-        return optimizations
+            recommendations.append(rec)
+
+        recommendations.sort(key=lambda x: x["confidence_score"], reverse=True)
+        return recommendations
+
+    def _calculate_individual_scores(
+        self, dest: Dict[str, Any], prefs: Dict[str, Any], trip_days: int
+    ) -> Dict[str, float]:
+        scores: Dict[str, float] = {}
+
+        # 1. Budget Score (INR total trip cost vs user min-max INR)
+        trip_cost = float(dest.get("daily_budget_inr", 2500) * trip_days)
+        b_min = float(prefs.get("budget_min", 5000))
+        b_max = float(prefs.get("budget_max", 40000))
+
+        if trip_cost <= b_min:
+            scores["budget_score"] = 9.8
+        elif trip_cost <= b_max:
+            span = max(1.0, b_max - b_min)
+            pos = (trip_cost - b_min) / span
+            scores["budget_score"] = round(9.8 - (pos * 1.8), 2)
+        else:
+            over_ratio = min(1.0, (trip_cost - b_max) / max(1.0, b_max))
+            scores["budget_score"] = round(max(2.0, 7.5 - over_ratio * 5.5), 2)
+
+        # 2. Weather & Best Month Score
+        base_weather = float(dest.get("weather_score", 8.0))
+        travel_month = prefs.get("travel_month", "Any")
+        best_months = dest.get("best_months", [])
+        if travel_month and travel_month != "Any":
+            if travel_month in best_months:
+                base_weather = min(10.0, base_weather + 1.1)
+            else:
+                base_weather = max(3.5, base_weather - 2.2)
+        w_priority = float(prefs.get("weather_priority", 7)) / 10.0
+        scores["weather_score"] = round(min(10.0, max(2.0, base_weather * (0.65 + 0.35 * w_priority))), 2)
+
+        # 3. Crowd Tolerance Score
+        dest_crowd = float(dest.get("crowd_score", 5.5))
+        crowd_tol = float(prefs.get("crowd_tolerance", 6))
+        diff = abs(dest_crowd - crowd_tol)
+        scores["crowd_score"] = round(max(2.5, 10.0 - diff * 0.85), 2)
+
+        # 4. 7-D Travel DNA Match Score
+        scores["dna_match"] = round(self._calculate_dna_match(dest, prefs.get("travel_dna")), 2)
+
+        # 5. Category / Interest Match Score
+        selected_cats = prefs.get("categories", [])
+        if not selected_cats or "All" in selected_cats or dest.get("category") in selected_cats:
+            scores["interest_score"] = 9.5
+        else:
+            scores["interest_score"] = 5.5
+
+        return scores
+
+    def _calculate_dna_match(
+        self, dest: Dict[str, Any], user_dna: Optional[Dict[str, float]]
+    ) -> float:
+        affinity = dest.get("dna_affinity", {})
+        if not user_dna or not affinity:
+            return 8.0
+
+        dims = [
+            "adventure",
+            "relaxation",
+            "culture",
+            "nature",
+            "nightlife_food",
+            "budget_friendly",
+            "safety_family",
+        ]
+        u_vec = np.array([float(user_dna.get(d, 6.0)) for d in dims], dtype=float)
+        d_vec = np.array([float(affinity.get(d, 6.0)) for d in dims], dtype=float)
+
+        norm_u = np.linalg.norm(u_vec)
+        norm_d = np.linalg.norm(d_vec)
+        if norm_u == 0 or norm_d == 0:
+            return 7.5
+
+        cosine_sim = float(np.dot(u_vec, d_vec) / (norm_u * norm_d))
+        # Distance penalty so high-magnitude alignment matters too
+        mean_abs_diff = float(np.mean(np.abs(u_vec - d_vec)))
+        combined = (cosine_sim * 6.5) + max(0.0, (10.0 - mean_abs_diff) * 0.35)
+        return min(10.0, max(2.5, combined))
+
+    def _weighted_geometric_mean(self, scores: Dict[str, float]) -> float:
+        """Weighted Geometric Mean scaled to 0-100 confidence percentage."""
+        log_sum = 0.0
+        total_w = 0.0
+        for key, weight in self.weights.items():
+            val = max(1.0, min(10.0, float(scores.get(key, 6.0))))
+            log_sum += weight * np.log(val)
+            total_w += weight
+
+        if total_w == 0:
+            return 75.0
+        gmean_10 = float(np.exp(log_sum / total_w))
+        return gmean_10 * 10.0
+
+
+def generate_itinerary_and_budget(dest: Dict[str, Any], trip_days: int = 4) -> Dict[str, Any]:
+    """Generate a realistic cost breakdown and day-by-day itinerary for a destination."""
+    days = max(1, min(14, int(trip_days)))
+    daily_inr = float(dest.get("daily_budget_inr", 2500))
+    total_inr = round(daily_inr * days)
+    total_usd = round(total_inr / 84.0, 1)
+
+    stay_inr = round(total_inr * 0.45)
+    food_inr = round(total_inr * 0.25)
+    transport_inr = round(total_inr * 0.20)
+    activities_inr = total_inr - (stay_inr + food_inr + transport_inr)
+
+    attractions = dest.get("attractions") or dest.get("highlights") or ["Local Landmark", "Old Town Walk", "Scenic Viewpoint"]
+    hub = dest.get("nearest_hub", "Nearest Airport / Railway Station")
+    name = dest.get("name", "Destination")
+    cat = dest.get("category", "Explore")
+
+    itinerary: List[Dict[str, str]] = []
+    for day in range(1, days + 1):
+        if day == 1:
+            plan = f"Arrive via {hub}, check in, relax, and take an evening orientation walk around {attractions[0]}."
+        elif day == days:
+            last_spot = attractions[-1]
+            plan = f"Sunrise leisure morning, souvenir shopping, quick visit to {last_spot}, and depart via {hub}."
+        else:
+            spot = attractions[(day - 1) % len(attractions)]
+            next_spot = attractions[day % len(attractions)]
+            plan = f"Full-day {cat.lower()} exploration covering {spot} in the morning and {next_spot} by sunset, followed by local cuisine."
+        itinerary.append({"day": f"Day {day}", "plan": plan})
+
+    return {
+        "days": days,
+        "total_inr": total_inr,
+        "total_usd": total_usd,
+        "breakdown_inr": {
+            "Stay & Accommodation (45%)": stay_inr,
+            "Food & Dining (25%)": food_inr,
+            "Local Transport (20%)": transport_inr,
+            "Activities & Entry Fees (10%)": activities_inr,
+        },
+        "itinerary": itinerary,
+    }
