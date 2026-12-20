@@ -34,7 +34,7 @@ Most travel apps drown users in generic top-10 lists without explaining *why* a 
 | :--- | :--- | :--- |
 | 🏠 **Command Landing** | Instant overview, live dataset stats & 8 travel-style spotlights | One-click category jumps across Hill Stations, Beaches, Heritage, Spiritual & Hidden Gems |
 | 🧬 **Travel DNA Profiler** | 7-D slider profiling & live Plotly Radar fingerprint | Classifies traveler archetypes (*Adventure Seeker*, *Culture Connoisseur*, *Nature Immerser*, etc.) |
-| 🎯 **Smart Recommender** | `India Only` / `International Only` / `Both` + State, Month & INR filters | Weighted Geometric Mean confidence scores + Gemini `2.5 Flash` explanations |
+| 🎯 **Smart Recommender** | `India Only` / `International Only` / `Both` + State, Month & INR filters | Weighted Geometric Mean confidence scores + LLMs explanations |
 | 🗺️ **Explore Map** | Interactive India-focus & World Plotly `scatter_geo` visualization | Filter by category and daily INR budget with rich hover telemetry |
 | ⚖️ **Compare & Itinerary** | Side-by-side 7-D Radar comparison + Day-by-Day trip planner | 45/25/20/10 Stay-Food-Transport-Activities budget split in INR & USD |
 
@@ -49,7 +49,7 @@ flowchart LR
     DNA --> Engine[Weighted Geometric Mean Engine]
     F --> Engine
     Engine --> Rank[Ranked Confidence Recommendations]
-    Rank --> AI[Gemini 2.5 Flash: Why This Trip + Regret Preview]
+    Rank --> LLMs: Why This Trip + Regret Preview]
     Rank --> Map[Interactive India / World Scatter Map]
     Rank --> Cmp[7-D Radar Comparison & Day-by-Day Itinerary]
 ```
@@ -58,9 +58,9 @@ flowchart LR
 
 ## 🛠️ Technology Stack
 
-- **Frontend & Visualizations:** Streamlit (No-Sidebar Adaptive UI), Plotly Express & Graph Objects (Radar, Pie, Geo Maps)
+- **Frontend & Visualizations:** Streamlit, Plotly Express & Graph Objects (Radar, Pie, Geo Maps)
 - **Scoring & Data Science:** NumPy, Pandas, Cosine Similarity, Weighted Geometric Mean Algorithm
-- **AI Narrative Engine:** Google Generative AI (`gemini-2.5-flash` / `gemini-1.5-flash` with deterministic telemetry fallback)
+- **AI Narrative Engine:** Google Generative AI with deterministic telemetry fallback
 
 ---
 
